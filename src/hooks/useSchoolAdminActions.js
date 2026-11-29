@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
 import useNotification from "@/hooks/useNotification";
-import { http } from "@/api/baseClient";
+import { exportSchoolData } from "@/api/schoolAdminApi";
 import { parseError, getUserFriendlyMessage, getNotificationType } from "@/lib/errorHandler";
 
 /**
@@ -175,26 +175,8 @@ export default function useSchoolAdminActions() {
     closeQuickActions();
     
     try {
-      const response = await http.get("/api/admin/school/export/students/", {
-        auth: true,
-        responseType: "blob"
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `students_export_${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        
-        notification.notify("Student data exported successfully", "success");
-      } else {
-        throw new Error("We couldn't export the data. Please try again.");
-      }
+      await exportSchoolData("students");
+      notification.notify("Student data exported successfully", "success");
     } catch (err) {
       const appError = parseError(err, { action: "export_student_data" });
       const userMessage = getUserFriendlyMessage(appError);
@@ -213,26 +195,8 @@ export default function useSchoolAdminActions() {
     setActionLoading(true);
     
     try {
-      const response = await http.get("/api/admin/school/export/teachers/", {
-        auth: true,
-        responseType: "blob"
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `teachers_export_${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        
-        notification.notify("Teacher data exported successfully", "success");
-      } else {
-        throw new Error("We couldn't export the data. Please try again.");
-      }
+      await exportSchoolData("teachers");
+      notification.notify("Teacher data exported successfully", "success");
     } catch (err) {
       const appError = parseError(err, { action: "export_teacher_data" });
       const userMessage = getUserFriendlyMessage(appError);

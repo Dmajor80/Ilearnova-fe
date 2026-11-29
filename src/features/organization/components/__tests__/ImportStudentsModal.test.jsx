@@ -6,6 +6,7 @@ vi.mock("@/api/baseClient", () => ({
 }));
 
 import { http } from "@/api/baseClient";
+import { jobDone, jobFailed } from "@/test/jobs";
 import ImportStudentsModal from "../ImportStudentsModal";
 
 const sheet = () => new File(["first_name,last_name,email\nAda,Obi,ada@x.ng\n"], "jss1.csv", { type: "text/csv" });
@@ -23,8 +24,8 @@ describe("ImportStudentsModal", () => {
       students: [{ row: 1, email: "ada@x.ng", name: "Ada Obi", class: "JSS1A", account: "new" }],
     };
     http.post
-      .mockResolvedValueOnce({ success: true, data: preview })
-      .mockResolvedValueOnce({ success: true, data: { ...preview, created: 1, dry_run: false } });
+      .mockResolvedValueOnce(jobDone(preview))
+      .mockResolvedValueOnce(jobDone({ ...preview, created: 1, dry_run: false }));
     const onImported = vi.fn();
     render(<ImportStudentsModal onClose={() => {}} onImported={onImported} />);
 
@@ -45,12 +46,8 @@ describe("ImportStudentsModal", () => {
   });
 
   it("reports bad rows by sheet line and adds nobody", async () => {
-    const error = new Error("Validation failed");
-    error.data = {
-      message: "Validation failed",
-      field_errors: { rows: [{ 2: ['no class named "JSS9" in this school'] }] },
-    };
-    http.post.mockRejectedValue(error);
+    // The job runs on the server and fails with the rows to fix.
+    http.post.mockResolvedValue(jobFailed({ rows: { 2: ['no class named "JSS9" in this school'] } }));
     render(<ImportStudentsModal onClose={() => {}} />);
 
     fireEvent.change(screen.getByLabelText("Student sheet"), { target: { files: [sheet()] } });

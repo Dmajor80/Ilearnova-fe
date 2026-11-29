@@ -130,6 +130,7 @@ export function BulkDeleteDialog({ open, resource, ids, noun, warning, onClose, 
   const [loading, setLoading] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0); // rows processed so far
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const cancelRef = useRef(null);
@@ -174,10 +175,15 @@ export function BulkDeleteDialog({ open, resource, ids, noun, warning, onClose, 
     if (!canDelete) return;
     setBusy(true);
     setError("");
+    setProgress(0);
     const done = { deleted: [], skipped: [] };
     try {
       for (const part of chunks(idsRef.current)) {
-        const r = await superAdminApi.bulkDelete(resource, part);
+        const before = done.deleted.length + done.skipped.length;
+        // Each batch runs in the background on the server; count rows as it reports them.
+        const r = await superAdminApi.bulkDelete(resource, part, {
+          onProgress: (job) => setProgress(before + (job.done || 0)),
+        });
         done.deleted.push(...(r?.deleted || []));
         done.skipped.push(...(r?.skipped || []));
       }
@@ -295,6 +301,11 @@ export function BulkDeleteDialog({ open, resource, ids, noun, warning, onClose, 
               </>
             )}
           </>
+        )}
+        {busy && (
+          <p role="status" className="text-gray-700">
+            Deleting… {progress} of {idsRef.current.length} done.
+          </p>
         )}
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 p-2 text-red-700">

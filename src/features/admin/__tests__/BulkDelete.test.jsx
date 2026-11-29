@@ -10,6 +10,7 @@ vi.mock("@/api/baseClient", () => ({
 vi.mock("@/api/auth", () => ({ getStoredUser: vi.fn(() => ({ id: "u-9", email: "me@example.com" })) }));
 
 import { http } from "@/api/baseClient";
+import { jobDone } from "@/test/jobs";
 import Organizations from "../Organizations";
 import Users from "../Users";
 
@@ -83,10 +84,12 @@ describe("Users: select and delete many", () => {
         });
       }
       if (path.endsWith("bulk-delete/")) {
-        return Promise.resolve({
-          deleted: ["u-1"],
-          skipped: [{ id: "u-2", name: "Platform Admin", reason: "This is the last active superuser; make another superuser before deleting this account." }],
-        });
+        return Promise.resolve(
+          jobDone({
+            deleted: ["u-1"],
+            skipped: [{ id: "u-2", name: "Platform Admin", reason: "This is the last active superuser; make another superuser before deleting this account." }],
+          })
+        );
       }
       return Promise.resolve({});
     });
@@ -145,7 +148,7 @@ describe("Organizations: select and delete many", () => {
       Promise.resolve(
         path.endsWith("bulk-delete-check/")
           ? { deletable: 2, blocked: 0, related: { students: 24, classes: 2 }, items: [{ id: "org-1", name: ORG.name, reason: null }, { id: "org-2", name: INACTIVE_ORG.name, reason: null }] }
-          : { deleted: ["org-1", "org-2"], skipped: [] }
+          : jobDone({ deleted: ["org-1", "org-2"], skipped: [] })
       )
     );
   });

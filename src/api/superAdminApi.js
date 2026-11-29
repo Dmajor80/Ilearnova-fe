@@ -4,6 +4,7 @@
  * `{ count, next, previous, results }`; see `asPage`.
  */
 import { http } from "./baseClient";
+import { runJob } from "@/lib/jobs/jobs";
 
 const BASE = "/api/superadmin";
 const unwrap = (payload) => (payload && typeof payload === "object" && "data" in payload && !("results" in payload) ? payload.data : payload);
@@ -49,7 +50,8 @@ export const superAdminApi = {
   resendEmail: (emailId) => http.post(`${BASE}/emails/${id(emailId)}/resend/`, {}, { auth: true }),
   deleteEmail: (emailId) => http.del(`${BASE}/emails/${id(emailId)}/`, { auth: true }),
   /** Delete sent/failed logs older than N days → `{ deleted }`. Omit `status` for both. */
-  purgeEmails: (body) => http.post(`${BASE}/emails/purge/`, body, { auth: true }),
+  /** Runs in the background; resolves with `{ deleted }`. */
+  purgeEmails: async (body) => (await runJob(http.post(`${BASE}/emails/purge/`, body, { auth: true }))).result,
 
   organizations: (params) => http.get(`${BASE}/organizations/`, { auth: true, params }),
   organization: async (orgId) => unwrap(await http.get(`${BASE}/organizations/${id(orgId)}/`, { auth: true })),
@@ -58,8 +60,10 @@ export const superAdminApi = {
   deactivateOrganization: (orgId) => http.post(`${BASE}/organizations/${id(orgId)}/deactivate/`, {}, { auth: true }),
   organizationDeleteCheck: async (orgId) =>
     unwrap(await http.get(`${BASE}/organizations/${id(orgId)}/delete-check/`, { auth: true })),
-  /** Permanent. 409 `{ error, blockers }` when the school has payments or is protected. */
-  deleteOrganization: (orgId) => http.del(`${BASE}/organizations/${id(orgId)}/`, { auth: true, params: { permanent: "true" } }),
+  /** Permanent, in the background. Throws 409 `{ error, blockers }` when the
+   * school has payments or is protected (checked again by the job). */
+  deleteOrganization: async (orgId) =>
+    (await runJob(http.del(`${BASE}/organizations/${id(orgId)}/`, { auth: true, params: { permanent: "true" } }))).result,
   /**
    * Selections. `resource` is "users" or "organizations".
    * - `ids(resource, filters)` → `{ count, ids }` for every row matching the list's filters.
@@ -70,7 +74,8 @@ export const superAdminApi = {
   ids: async (resource, params) => unwrap(await http.get(`${BASE}/${resource}/ids/`, { auth: true, params })),
   bulkDeleteCheck: async (resource, ids) =>
     unwrap(await http.post(`${BASE}/${resource}/bulk-delete-check/`, { ids }, { auth: true })),
-  bulkDelete: async (resource, ids) => unwrap(await http.post(`${BASE}/${resource}/bulk-delete/`, { ids }, { auth: true })),
+  bulkDelete: async (resource, ids, { onProgress } = {}) =>
+    (await runJob(http.post(`${BASE}/${resource}/bulk-delete/`, { ids }, { auth: true }), { onProgress })).result,
   activateOrganization: (orgId) => http.post(`${BASE}/organizations/${id(orgId)}/activate/`, {}, { auth: true }),
 };
 
