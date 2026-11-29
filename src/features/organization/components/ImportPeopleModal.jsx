@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, FileCheck2, Upload, X } from "lucide-react";
 import { http } from "@/api/baseClient";
 import { apiErrorDetails, saveBlob } from "@/lib/apiHelpers";
+import { progressText, runJob } from "@/lib/jobs/jobs";
 
 const dash = (value) => value || "—";
 
@@ -38,13 +39,15 @@ const KINDS = {
   },
 };
 
-const upload = async (base, file, { dryRun, sendEmail }) => {
+/** Runs in the background on the server; `onProgress(job)` hears how far
+ * it got ("Added 340 of 1,200 students"). Resolves with the summary. */
+const upload = async (base, file, { dryRun, sendEmail, onProgress }) => {
   const form = new FormData();
   form.append("file", file);
   form.append("dry_run", dryRun ? "true" : "false");
   form.append("send_email", sendEmail ? "true" : "false");
-  const payload = await http.post(`${base}/import/`, form, { auth: true });
-  return payload?.data ?? payload;
+  const job = await runJob(http.post(`${base}/import/`, form, { auth: true }), { onProgress });
+  return job.result;
 };
 
 /**
@@ -65,6 +68,7 @@ export default function ImportPeopleModal({ kind = "student", base, note, onClos
   const [preview, setPreview] = useState(null);
   const [problems, setProblems] = useState(null); // { messages, lines: [] }
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null); // the running job
   const [done, setDone] = useState(null);
   const rows = preview?.[config.listKey] || [];
 
@@ -87,8 +91,9 @@ export default function ImportPeopleModal({ kind = "student", base, note, onClos
   const run = async (dryRun) => {
     setBusy(true);
     setProblems(null);
+    setProgress(null);
     try {
-      const result = await upload(config.base, file, { dryRun, sendEmail });
+      const result = await upload(config.base, file, { dryRun, sendEmail, onProgress: setProgress });
       if (dryRun) setPreview(result);
       else {
         setDone(result);
@@ -99,6 +104,7 @@ export default function ImportPeopleModal({ kind = "student", base, note, onClos
       fail(err);
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -212,11 +218,17 @@ export default function ImportPeopleModal({ kind = "student", base, note, onClos
               </div>
             )}
 
+            {busy && progress && (
+              <p role="status" className="text-sm text-gray-700">
+                {progressText(progress)}
+              </p>
+            )}
+
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 hover:bg-gray-50">Cancel</button>
               {preview ? (
                 <button type="button" disabled={busy} onClick={() => run(false)} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-700 disabled:opacity-50">
-                  <Upload className="h-4 w-4" /> Add {rows.length} {kind}(s)
+                  <Upload className="h-4 w-4" /> {busy ? "Adding…" : `Add ${rows.length} ${kind}(s)`}
                 </button>
               ) : (
                 <button type="button" disabled={busy || !file} onClick={() => run(true)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">

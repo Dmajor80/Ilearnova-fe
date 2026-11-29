@@ -2,6 +2,7 @@ import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { OrganizationProvider, useOrganization } from "@/context/OrganizationContext";
 import Loader from "@/components/Loader";
+import JobsTray from "@/components/jobs/JobsTray";
 
 // Auth Components
 import Login from "@/features/auth/Login";
@@ -133,6 +134,7 @@ const AppContent = () => {
   return (
     <>
     <SubscriptionBanner />
+    <JobsTray />
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/payments/callback" element={<PaymentCallback />} />

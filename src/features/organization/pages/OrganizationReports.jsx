@@ -1,14 +1,15 @@
 import React, { useState } from "react";
 import useOrganizationReports from "@/hooks/organization/useSchoolExport";
 import { Download, FileText } from "lucide-react";
+import { SCHOOL_EXPORTS } from "@/api/schoolAdminApi";
 
 const OrganizationReports = () => {
   const reports = useOrganizationReports();
-  const [format, setFormat] = useState("csv");
+  const [type, setType] = useState("students");
 
   const downloadExport = async () => {
     try {
-      await reports.exportSchoolData({ format });
+      await reports.exportSchoolData({ type });
     } catch (error) {
       console.warn("Unable to download organization export:", error);
     }
@@ -25,19 +26,23 @@ const OrganizationReports = () => {
           <span className="rounded-lg bg-blue-50 p-3 text-blue-700"><FileText className="h-6 w-6" /></span>
           <div>
             <h4 className="font-medium">School data export</h4>
-            <p className="text-sm text-gray-600">Exports your school's records as a file you can open or share.</p>
+            <p className="text-sm text-gray-600">
+              A CSV file of your school's records you can open in Excel or share.
+            </p>
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm text-gray-700">
-          Format
+          Export
           <select
-            value={format}
-            onChange={(event) => setFormat(event.target.value)}
+            value={type}
+            onChange={(event) => setType(event.target.value)}
             className="min-h-[40px] rounded-lg border px-3"
           >
-            <option value="csv">CSV</option>
-            <option value="xlsx">Excel</option>
-            <option value="pdf">PDF</option>
+            {SCHOOL_EXPORTS.map((option) => (
+              <option key={option.type} value={option.type}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </label>
         <button
@@ -49,6 +54,9 @@ const OrganizationReports = () => {
           {reports.exporting ? "Preparing export…" : "Download export"}
         </button>
       </div>
+      {reports.exporting && reports.progress && (
+        <p role="status" className="text-sm text-gray-600">{reports.progress}</p>
+      )}
       {reports.notification.show && (
         <p role="status" className={`rounded-lg p-3 text-sm ${reports.notification.type === "success" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
           {reports.notification.message}

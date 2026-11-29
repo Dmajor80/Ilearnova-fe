@@ -2,16 +2,15 @@ import React, { useState } from "react";
 import { Download, Loader2, FileSpreadsheet } from "lucide-react";
 import useSchoolExport from "@/hooks/useSchoolExport";
 import NotificationBar from "@/components/ui/NotificationBar";
-
-const FORMAT_OPTIONS = ["csv", "xlsx", "pdf"];
+import { SCHOOL_EXPORTS } from "@/api/schoolAdminApi";
 
 export const ReportsContent = () => {
   const { exporting, exportSchoolData, notification } = useSchoolExport();
-  const [format, setFormat] = useState("csv");
+  const [type, setType] = useState("students");
 
   const handleExport = async () => {
     try {
-      await exportSchoolData({ format });
+      await exportSchoolData({ type });
     } catch (err) {
       // Notification already surfaced by the hook
     }
@@ -35,15 +34,16 @@ export const ReportsContent = () => {
         </p>
 
         <div className="flex items-center justify-center gap-3 mb-6">
-          <label className="text-sm font-medium text-gray-700">Format</label>
+          <label htmlFor="export-type" className="text-sm font-medium text-gray-700">Export</label>
           <select
-            value={format}
-            onChange={(e) => setFormat(e.target.value)}
+            id="export-type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
             className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            {FORMAT_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option.toUpperCase()}
+            {SCHOOL_EXPORTS.map((option) => (
+              <option key={option.type} value={option.type}>
+                {option.label}
               </option>
             ))}
           </select>

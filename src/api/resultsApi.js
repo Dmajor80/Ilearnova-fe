@@ -3,6 +3,8 @@
  * Backend: /api/results/ (see ilearnova-be results_app).
  */
 import { http } from "./baseClient";
+import { jobsApi } from "./jobsApi";
+import { runJob } from "@/lib/jobs/jobs";
 
 const RESULTS = "/api/results";
 
@@ -15,6 +17,11 @@ const savedScores = (payload) => ({
 });
 
 const get = async (path, params) => unwrap(await http.get(path, { auth: true, params }));
+
+const reportCard = async (path, period) => {
+  const job = await runJob(http.post(path, {}, { auth: true, params: period }));
+  return jobsApi.file(job);
+};
 
 export const resultsApi = {
   // Rubrics
@@ -40,12 +47,17 @@ export const resultsApi = {
     savedScores(
       await http.post(`${RESULTS}/subjects/${subjectId}/scores/`, { ...period, results }, { auth: true })
     ),
-  uploadScores: async (subjectId, period, file) => {
+  /** Saved by the server in the background; `onProgress(job)` hears how far
+   * it got. Row problems come back as `field_errors.rows`, as for a save. */
+  uploadScores: async (subjectId, period, file, { onProgress } = {}) => {
     const form = new FormData();
     form.append("session", period.session);
     form.append("term", period.term);
     form.append("file", file);
-    return savedScores(await http.post(`${RESULTS}/subjects/${subjectId}/upload/`, form, { auth: true }));
+    const job = await runJob(http.post(`${RESULTS}/subjects/${subjectId}/upload/`, form, { auth: true }), {
+      onProgress,
+    });
+    return savedScores(job.result);
   },
   scoreTemplate: (subjectId, period, fileFormat = "xlsx") =>
     http.get(`${RESULTS}/subjects/${subjectId}/template/`, {
@@ -61,13 +73,8 @@ export const resultsApi = {
 
   // Students and parents
   myReports: (period) => get(`${RESULTS}/me/`, period),
-  myReportCard: (period) =>
-    http.get(`${RESULTS}/me/report-card/`, { auth: true, params: period, responseType: "blob" }),
+  /** The PDF is built in the background; resolves with it as a Blob. */
+  myReportCard: (period) => reportCard(`${RESULTS}/me/report-card/`, period),
   childReports: (childId, period) => get(`${RESULTS}/children/${childId}/`, period),
-  childReportCard: (childId, period) =>
-    http.get(`${RESULTS}/children/${childId}/report-card/`, {
-      auth: true,
-      params: period,
-      responseType: "blob",
-    }),
+  childReportCard: (childId, period) => reportCard(`${RESULTS}/children/${childId}/report-card/`, period),
 };

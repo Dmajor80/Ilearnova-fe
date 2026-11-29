@@ -14,6 +14,7 @@ vi.mock("@/lib/apiHelpers", async (importOriginal) => ({
 }));
 
 import { http } from "@/api/baseClient";
+import { jobDone, jobFailed } from "@/test/jobs";
 import { saveBlob } from "@/lib/apiHelpers";
 import ImportPeopleModal from "../ImportPeopleModal";
 import PeopleDirectory from "../PeopleDirectory";
@@ -68,8 +69,8 @@ describe("ImportPeopleModal (teachers)", () => {
 
   it("previews the teachers (dry run) then imports them", async () => {
     http.post
-      .mockResolvedValueOnce({ success: true, data: PREVIEW })
-      .mockResolvedValueOnce({ success: true, data: { ...PREVIEW, created: 2, dry_run: false } });
+      .mockResolvedValueOnce(jobDone(PREVIEW))
+      .mockResolvedValueOnce(jobDone({ ...PREVIEW, created: 2, dry_run: false }));
     const onImported = vi.fn();
     render(<ImportPeopleModal kind="teacher" onClose={() => {}} onImported={onImported} />);
 
@@ -103,19 +104,14 @@ describe("ImportPeopleModal (teachers)", () => {
   });
 
   it("shows errors by sheet line and adds nobody", async () => {
-    const error = new Error("Validation failed");
-    error.data = {
-      message: "Validation failed",
-      field_errors: {
-        rows: [
-          {
-            1: ['no subject "Biology" in class "JSS1A" in this school'],
-            3: ["email is missing or invalid", 'no class named "JSS9" in this school'],
-          },
-        ],
-      },
-    };
-    http.post.mockRejectedValue(error);
+    http.post.mockResolvedValue(
+      jobFailed({
+        rows: {
+          1: ['no subject "Biology" in class "JSS1A" in this school'],
+          3: ["email is missing or invalid", 'no class named "JSS9" in this school'],
+        },
+      })
+    );
     render(<ImportPeopleModal kind="teacher" onClose={() => {}} />);
 
     fireEvent.change(screen.getByLabelText("Teacher sheet"), { target: { files: [sheet()] } });

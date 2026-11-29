@@ -9,6 +9,7 @@ vi.mock("@/api/baseClient", () => ({
 }));
 
 import { http } from "@/api/baseClient";
+import { jobDone } from "@/test/jobs";
 import OrganizationDetail from "../OrganizationDetail";
 
 beforeEach(() => {
@@ -17,7 +18,7 @@ beforeEach(() => {
     "/api/superadmin/organizations/org-1/": ORG,
     "/api/billing/superadmin/schools/": paginated([]),
   });
-  http.del.mockResolvedValue(null);
+  http.del.mockResolvedValue(jobDone({ deleted: ["org-1"] }));
   http.post.mockResolvedValue({});
 });
 

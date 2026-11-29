@@ -9,6 +9,7 @@ vi.mock("@/api/baseClient", () => ({
 }));
 
 import { http } from "@/api/baseClient";
+import { jobDone } from "@/test/jobs";
 import Organizations from "../Organizations";
 
 function Where() {
@@ -34,7 +35,7 @@ beforeEach(() => {
   });
   http.post.mockResolvedValue({});
   http.patch.mockResolvedValue({});
-  http.del.mockResolvedValue({});
+  http.del.mockResolvedValue(jobDone({ deleted: ["org-1"] }));
 });
 
 afterEach(() => {

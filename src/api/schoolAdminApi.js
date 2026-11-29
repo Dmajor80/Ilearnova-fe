@@ -1,4 +1,5 @@
 import { http } from "@/api/baseClient";
+import { downloadJobFile, runJob } from "@/lib/jobs/jobs";
 
 /**
  * Upload organization logo
@@ -413,4 +414,25 @@ export const schoolMaterialsApi = {
   update: async (id, changes) =>
     body(await http.patch(`${MATERIALS}${encodeURIComponent(id)}/`, changes, { auth: true })),
   remove: (id) => http.del(`${MATERIALS}${encodeURIComponent(id)}/`, { auth: true }),
+};
+
+/** What a school admin can export (CSV). */
+export const SCHOOL_EXPORTS = [
+  { type: "students", label: "Students" },
+  { type: "teachers", label: "Teachers" },
+  { type: "financial", label: "Fee records" },
+];
+
+/**
+ * Export the school's `type` data ("students", "teachers", "financial") as
+ * CSV. The server builds it in the background; this waits (`onProgress(job)`
+ * hears how far it got), then saves the file. Resolves with the job.
+ */
+export const exportSchoolData = async (type, { onProgress } = {}) => {
+  const job = await runJob(
+    http.post(`/api/admin/school/export/${encodeURIComponent(type)}/`, {}, { auth: true }),
+    { onProgress }
+  );
+  await downloadJobFile(job);
+  return job;
 };
