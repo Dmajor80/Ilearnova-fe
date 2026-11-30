@@ -63,20 +63,85 @@ describe("SchoolSubjectsPanel", () => {
     expect(screen.getByRole("heading", { name: "Add students from other classes" })).toBeTruthy();
   });
 
-  it("creates a subject without a class", async () => {
-    http.post.mockResolvedValue({ success: true, data: { id: "s3", name: "Music", classname: null } });
+  // Adding: several subjects in one form, each with its class (or "No class")
+  // and a teacher picked by name (or none). All are created, or none.
+  const openAdd = async () => {
+    http.get.mockImplementation((url) => {
+      if (url === "/api/admin/school/subjects/") return Promise.resolve({ success: true, data: { subjects: SUBJECTS } });
+      if (url === "/api/admin/school/classes/") return Promise.resolve({ success: true, data: { classes: [{ id: "c1", name: "JSS1" }] } });
+      if (url === "/api/admin/school/teachers/") {
+        return Promise.resolve({ success: true, data: { teachers: [{ membership_id: "t-role-1", full_name: "Mr Bello" }] } });
+      }
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
     render(<SchoolSubjectsPanel />);
     await screen.findByRole("region", { name: "Subjects without a class" });
-    fireEvent.click(screen.getByRole("button", { name: "Add subject" }));
-    fireEvent.change(screen.getByLabelText("Subject name"), { target: { value: "Music" } });
-    fireEvent.change(screen.getByLabelText("Class"), { target: { value: "__none__" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save subject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add subjects" }));
+    return screen.findByRole("dialog", { name: "Add subjects" });
+  };
+
+  it("adds several subjects in one save, with or without a class and teacher", async () => {
+    http.post.mockResolvedValue({ success: true, data: { subjects: [] } });
+    const dialog = await openAdd();
+    const teacher = within(dialog).getByLabelText("Subject 1 teacher");
+    expect(within(teacher).getByRole("option", { name: "No teacher yet" })).toBeTruthy();
+    expect(within(teacher).getByRole("option", { name: "Mr Bello" })).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 name"), { target: { value: "Maths" } });
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 class"), { target: { value: "c1" } });
+    fireEvent.change(teacher, { target: { value: "t-role-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add another subject" }));
+    fireEvent.change(within(dialog).getByLabelText("Subject 2 name"), { target: { value: "Music" } });
+    fireEvent.change(within(dialog).getByLabelText("Subject 2 class"), { target: { value: "__none__" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create 2 subjects" }));
+
     await vi.waitFor(() =>
       expect(http.post).toHaveBeenCalledWith(
-        "/api/admin/school/subjects/",
-        { name: "Music", classname: null, teacher_role: null, description: "" },
+        "/api/admin/school/subjects/bulk/",
+        {
+          subjects: [
+            { name: "Maths", classname: "c1", teacher_role: "t-role-1", description: "" },
+            { name: "Music", classname: null, teacher_role: null, description: "" },
+          ],
+        },
         { auth: true }
       )
     );
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Add subjects" })).toBeNull());
+  });
+
+  it("new rows start with the class chosen above, so a class's subjects are quick to add", async () => {
+    const dialog = await openAdd();
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 class"), { target: { value: "c1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add another subject" }));
+    expect(within(dialog).getByLabelText("Subject 2 class").value).toBe("c1");
+  });
+
+  it("asks for a name and a class choice on each row before saving", async () => {
+    const dialog = await openAdd();
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 name"), { target: { value: "Maths" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create 1 subject" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Subject 1: choose a class, or No class/i);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason next to the subject it concerns, keeping the form", async () => {
+    http.post.mockRejectedValue(
+      Object.assign(new Error("Validation failed"), {
+        status: 400,
+        data: { field_errors: { rows: [{ 2: ["This class already has a subject with this name."] }] } },
+      })
+    );
+    const dialog = await openAdd();
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 name"), { target: { value: "Maths" } });
+    fireEvent.change(within(dialog).getByLabelText("Subject 1 class"), { target: { value: "c1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add another subject" }));
+    fireEvent.change(within(dialog).getByLabelText("Subject 2 name"), { target: { value: "Maths" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create 2 subjects" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toMatch(/Subject 2: This class already has a subject with this name/);
+    expect(within(dialog).getByLabelText("Subject 2 name").getAttribute("aria-invalid")).toBe("true");
+    expect(within(dialog).getByLabelText("Subject 2 name").value).toBe("Maths");
   });
 });

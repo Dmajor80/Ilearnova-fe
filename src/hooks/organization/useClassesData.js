@@ -91,23 +91,26 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
     organizationLoading
   ]);
 
-  const createClass = useCallback(async (classData) => {
+  /**
+   * Create several classes in one request. On failure the original request
+   * error is rethrown (its `data` carries per-row reasons) so the form can
+   * show them next to the class they concern.
+   */
+  const createClasses = useCallback(async (classes) => {
     setMutating(true);
     try {
-      const payload = await http.post("/api/admin/school/classes/", classData, { auth: true });
+      const payload = await http.post("/api/admin/school/classes/bulk/", { classes }, { auth: true });
       const data = payload?.data ?? payload;
-
-      notify("Class created successfully", "success");
-      await fetchClasses();
+      notify(classes.length === 1 ? "Class created." : `${classes.length} classes created.`, "success");
+      try {
+        await fetchClasses();
+      } catch {
+        // fetchClasses already reports why the list could not be reloaded.
+      }
       return data;
     } catch (err) {
-      const appError = parseError(err, { action: "create_class" });
-      const userMessage = getUserFriendlyMessage(appError);
-      const notificationType = getNotificationType(appError);
-
-      notify(`Failed to create class: ${userMessage}`, notificationType);
-      console.warn("Failed to create class:", err);
-      throw appError;
+      console.warn("Failed to create classes:", err);
+      throw err;
     } finally {
       setMutating(false);
     }
@@ -149,7 +152,7 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
 
     refreshData,
     resetFailedEndpoints: circuitBreaker.resetAllEndpoints,
-    createClass,
+    createClasses,
 
     notification
   };
