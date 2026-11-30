@@ -5,6 +5,7 @@ import { schoolSubjectsApi } from "@/api/schoolAdminApi";
 import { apiErrorDetails } from "@/lib/apiHelpers";
 import SubjectEnrolmentModal from "./SubjectEnrolmentModal";
 import SubjectFormModal from "./SubjectFormModal";
+import SubjectsFormModal from "./SubjectsFormModal";
 
 const listOf = (payload, key) => {
   const data = payload?.data ?? payload;
@@ -27,7 +28,8 @@ export default function SchoolSubjectsPanel() {
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [editing, setEditing] = useState(null); // {} for a new subject
+  const [editing, setEditing] = useState(null); // an existing subject
+  const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [enrolling, setEnrolling] = useState(null);
@@ -59,8 +61,7 @@ export default function SchoolSubjectsPanel() {
     setSaving(true);
     setSaveError("");
     try {
-      if (editing?.id) await schoolSubjectsApi.update(editing.id, values);
-      else await schoolSubjectsApi.create(values);
+      await schoolSubjectsApi.update(editing.id, values);
       setEditing(null);
       await load();
     } catch (err) {
@@ -68,6 +69,13 @@ export default function SchoolSubjectsPanel() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Failures reach SubjectsFormModal, which shows them and keeps the form.
+  const addSubjects = async (values) => {
+    await schoolSubjectsApi.createMany(values);
+    setAdding(false);
+    await load();
   };
 
   const openForm = (subject) => {
@@ -89,7 +97,7 @@ export default function SchoolSubjectsPanel() {
           <p className="text-sm text-gray-600">Subjects belong to a class, or have no class and only the students you enrol.</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => openForm({})} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add subject</button>
+          <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add subjects</button>
           <button type="button" onClick={load} aria-label="Refresh subjects" className="min-h-[44px] rounded-lg border px-3 text-gray-700 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </div>
@@ -178,13 +186,21 @@ export default function SchoolSubjectsPanel() {
 
       {editing && (
         <SubjectFormModal
-          subject={editing.id ? editing : null}
+          subject={editing}
           classes={classes}
           teachers={teachers}
           saving={saving}
           error={saveError}
           onSave={save}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {adding && (
+        <SubjectsFormModal
+          classes={classes}
+          teachers={teachers}
+          onSave={addSubjects}
+          onClose={() => setAdding(false)}
         />
       )}
       {enrolling && (

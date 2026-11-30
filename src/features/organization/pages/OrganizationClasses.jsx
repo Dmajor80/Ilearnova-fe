@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import SchoolDataTable from "@/components/school-admin/SchoolDataTable";
 import useOrganizationClasses from "@/hooks/organization/useOrganizationClasses";
-import GenericModal from "../components/GenericModal";
+import ClassFormModal from "../components/ClassFormModal";
 import SchoolSubjectsPanel from "../components/SchoolSubjectsPanel";
 import SchoolTimetablePanel from "../components/SchoolTimetablePanel";
 import { BookOpen, RefreshCw, Search, Users } from "lucide-react";
@@ -22,14 +22,12 @@ const OrganizationClasses = () => {
     displayCreated: item.created_at ? new Date(item.created_at).toLocaleDateString() : "—"
   })), [classesApi.classes]);
 
-  const saveClass = async (classData) => {
-    try {
-      await classesApi.createClass(classData);
-      setShowModal(false);
-    } catch (error) {
-      console.warn("Unable to create organization class:", error);
-    }
+  // Failures reach ClassFormModal, which shows them and keeps the form.
+  const saveClasses = async (classes) => {
+    await classesApi.createClasses(classes);
+    setShowModal(false);
   };
+  const { notification } = classesApi;
 
   return (
     <div className="space-y-5 rounded-xl bg-white p-3 shadow-sm sm:p-4 md:p-6">
@@ -39,10 +37,16 @@ const OrganizationClasses = () => {
           <p className="text-sm text-gray-600">View and search classes in your organization</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setShowModal(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add Class</button>
+          <button onClick={() => setShowModal(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add classes</button>
           <button onClick={() => classesApi.refreshData(true)} aria-label="Refresh classes" className="min-h-[44px] rounded-lg border px-3 text-gray-700 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </div>
+
+      {notification.show && (
+        <p role="status" className={`rounded-lg p-3 text-sm ${notification.type === "success" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+          {notification.message}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex items-center justify-between rounded-xl border bg-indigo-50 p-4">
@@ -115,7 +119,7 @@ const OrganizationClasses = () => {
       <div className="border-t pt-5">
         <SchoolTimetablePanel />
       </div>
-      {showModal && <GenericModal type="class" saving={classesApi.mutating} availableClasses={classesApi.availableClasses} onSave={saveClass} onClose={() => setShowModal(false)} />}
+      {showModal && <ClassFormModal saving={classesApi.mutating} onSave={saveClasses} onClose={() => setShowModal(false)} />}
     </div>
   );
 };

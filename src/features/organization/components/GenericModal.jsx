@@ -30,12 +30,6 @@ const fieldGroups = {
     { name: "date_of_birth", label: "Date of birth", type: "date" },
     { name: "address", label: "Address", type: "textarea" }
   ],
-  class: [
-    { name: "name", label: "Class name", required: true },
-    { name: "description", label: "Description", type: "textarea" },
-    { name: "teacher_role", label: "Teacher role ID" },
-    { name: "is_active", label: "Active", type: "checkbox" }
-  ],
   exam: [
     { name: "name", label: "Exam name", required: true },
     { name: "subject", label: "Subject", required: true },

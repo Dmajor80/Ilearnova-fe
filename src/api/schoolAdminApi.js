@@ -363,6 +363,8 @@ const body = (payload) => payload?.data ?? payload;
 export const schoolSubjectsApi = {
   list: async (params = {}) => body(await http.get(SUBJECTS, { auth: true, params })),
   create: async (subject) => body(await http.post(SUBJECTS, subject, { auth: true })),
+  /** Create several at once; all are created, or none (field_errors.rows says why). */
+  createMany: async (subjects) => body(await http.post(`${SUBJECTS}bulk/`, { subjects }, { auth: true })),
   update: async (id, subject) =>
     body(await http.patch(`${SUBJECTS}${encodeURIComponent(id)}/`, subject, { auth: true })),
   students: async (id) =>
