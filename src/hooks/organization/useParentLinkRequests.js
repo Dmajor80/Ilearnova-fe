@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { http } from "@/api/baseClient";
+import { announceSchoolMembersChanged } from "@/lib/schoolMembersEvents";
 
 const parentLinksPath = "/api/admin/school/parent-links/";
 
@@ -53,6 +54,8 @@ export default function useParentLinkRequests({ status = "pending", enabled = tr
     setBusyId(id);
     try {
       const payload = await http.post(`${parentLinksPath}${id}/${action}/`, {}, { auth: true });
+      // Approving also verifies the parent's account.
+      if (action === "approve") announceSchoolMembersChanged({ kind: "parent" });
       if (mountedRef.current) {
         setRequests((current) => current.filter((request) => String(request.id) !== String(id)));
       }

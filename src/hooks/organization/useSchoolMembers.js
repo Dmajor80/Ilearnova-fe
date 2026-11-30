@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { http } from "@/api/baseClient";
 import { apiErrorDetails } from "@/lib/apiHelpers";
+import { announceSchoolMembersChanged } from "@/lib/schoolMembersEvents";
+
+export { SCHOOL_MEMBERS_CHANGED } from "@/lib/schoolMembersEvents";
 
 export const MEMBER_KINDS = {
   student: { path: "/api/admin/school/students/", key: "students", noun: "student" },
@@ -63,13 +66,16 @@ export default function useSchoolMembers(kind, { status = "all", search = "", pa
   }, [load, search]);
 
   /**
-   * Run a change, then reload. Throws the friendly message on failure, or
-   * the API error itself with `raw` (callers that read its status, e.g. 409).
+   * Run a change, announce it (SCHOOL_MEMBERS_CHANGED, so e.g. the pending
+   * badges refresh), then reload. Throws the friendly message on failure, or
+   * the API error itself with `raw` (callers that read its status, e.g. 409,
+   * or a form that shows field errors).
    */
   const run = useCallback(async (request, { raw = false } = {}) => {
     setMutating(true);
     try {
       const result = await request();
+      announceSchoolMembersChanged({ kind });
       await load();
       return result;
     } catch (err) {
@@ -78,7 +84,7 @@ export default function useSchoolMembers(kind, { status = "all", search = "", pa
     } finally {
       setMutating(false);
     }
-  }, [load]);
+  }, [load, kind]);
 
   const memberPath = (member) => `${path}${member.id}/`;
   const pendingPath = (member) => `/api/admin/school/pending-staff/${member.membership_id}/`;
@@ -91,8 +97,9 @@ export default function useSchoolMembers(kind, { status = "all", search = "", pa
     mutating,
     error,
     reload: load,
-    create: (data) => run(() => http.post(path, data, { auth: true })),
-    update: (member, data) => run(() => http.patch(memberPath(member), data, { auth: true })),
+    // Raw errors, so the add / edit form can show field errors itself.
+    create: (data) => run(() => http.post(path, data, { auth: true }), { raw: true }),
+    update: (member, data) => run(() => http.patch(memberPath(member), data, { auth: true }), { raw: true }),
     suspend: (member) => run(() => http.post(`${memberPath(member)}suspend/`, {}, { auth: true })),
     reinstate: (member) => run(() => http.post(`${memberPath(member)}reinstate/`, {}, { auth: true })),
     remove: (member) => run(() => http.del(memberPath(member), { auth: true })),
