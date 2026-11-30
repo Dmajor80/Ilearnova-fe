@@ -42,24 +42,33 @@ export default function SchoolTimetablePanel() {
   const [saveError, setSaveError] = useState("");
   const [removing, setRemoving] = useState(null);
 
+  // The classes and subjects the form offers. Fetched again whenever the form
+  // opens, so classes and subjects added on this page since it loaded are
+  // offered; if that fails the previous lists stay.
+  const fetchChoices = useCallback(
+    () =>
+      Promise.all([
+        schoolSubjectsApi.list({ page_size: 100 }),
+        http.get("/api/admin/school/classes/", { auth: true, params: { page_size: 100 } }),
+      ]).then(([subjectData, classPayload]) => {
+        setSubjects(listOf(subjectData, "subjects"));
+        setClasses(listOf(classPayload, "classes"));
+      }),
+    []
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      const [timetable, subjectData, classPayload] = await Promise.all([
-        schoolTimetableApi.list({ page_size: 200 }),
-        schoolSubjectsApi.list({ page_size: 100 }),
-        http.get("/api/admin/school/classes/", { auth: true, params: { page_size: 100 } }),
-      ]);
+      const [timetable] = await Promise.all([schoolTimetableApi.list({ page_size: 200 }), fetchChoices()]);
       setEntries(listOf(timetable, "entries"));
-      setSubjects(listOf(subjectData, "subjects"));
-      setClasses(listOf(classPayload, "classes"));
     } catch (err) {
       setLoadError(apiErrorDetails(err).messages.join(" "));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchChoices]);
 
   useEffect(() => {
     load();
@@ -68,6 +77,7 @@ export default function SchoolTimetablePanel() {
   const openForm = (entry) => {
     setSaveError("");
     setEditing(entry);
+    fetchChoices().catch(() => {});
     setForm(
       entry.id
         ? {
