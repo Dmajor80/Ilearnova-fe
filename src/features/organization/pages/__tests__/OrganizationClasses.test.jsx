@@ -128,3 +128,115 @@ describe("Add classes", () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 });
+
+// A class added by mistake (e.g. "JSS1 A" next to "JSS1A") can be fixed or
+// deleted. Deleting a class that is in use (students, exams...) is refused
+// with the reason, and the admin can mark it inactive instead.
+describe("Fix or delete a class", () => {
+  const JSS1A = {
+    id: "c1",
+    name: "JSS1 A",
+    description: "",
+    teacher_role: null,
+    teacher_name: null,
+    student_count: 0,
+    is_active: true,
+  };
+  const withClass = (cls = JSS1A) => {
+    http.get.mockImplementation((path) => {
+      const url = String(path);
+      if (url.includes("/teachers")) return Promise.resolve(TEACHERS);
+      if (url.includes("delete-check")) return Promise.resolve(withClass.check);
+      return Promise.resolve({ success: true, data: { classes: [cls], pagination: { total: 1, has_next: false, has_prev: false } } });
+    });
+  };
+
+  it("renames a class and sets its teacher", async () => {
+    withClass();
+    http.patch.mockResolvedValue({ success: true, data: { ...JSS1A, name: "JSS1A" } });
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit JSS1 A" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit JSS1 A" });
+    await within(dialog).findByRole("option", { name: "Mr Bello" });
+    fireEvent.change(within(dialog).getByLabelText("Class name"), { target: { value: "JSS1A" } });
+    fireEvent.change(within(dialog).getByLabelText("Class teacher"), { target: { value: "t-role-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledWith(
+        "/api/admin/school/classes/c1/",
+        { name: "JSS1A", teacher_role: "t-role-1", description: "", is_active: true },
+        { auth: true }
+      )
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit JSS1 A" })).toBeNull());
+  });
+
+  it("shows why an edit failed under the name, and keeps the form", async () => {
+    withClass();
+    http.patch.mockRejectedValue(
+      Object.assign(new Error("Validation failed"), {
+        status: 400,
+        data: { success: false, error: "Validation failed", field_errors: { name: ["A class with this name already exists."] } },
+      })
+    );
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit JSS1 A" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit JSS1 A" });
+    fireEvent.change(within(dialog).getByLabelText("Class name"), { target: { value: "JSS1A" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(await within(dialog).findByText("A class with this name already exists.")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Class name").getAttribute("aria-invalid")).toBe("true");
+    expect(within(dialog).getByLabelText("Class name").value).toBe("JSS1A");
+  });
+
+  it("deletes an unused class after saying what goes with it", async () => {
+    withClass();
+    withClass.check = { can_delete: true, reason: null, blockers: {}, related: { subjects: 2, "timetable entries": 1 } };
+    http.del.mockResolvedValue({ success: true });
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete JSS1 A" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete JSS1 A?" });
+    expect((await within(dialog).findByText(/also removes/)).textContent).toMatch(/2 subjects and 1 timetable entry/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete JSS1 A" }));
+    await waitFor(() => expect(http.del).toHaveBeenCalledWith("/api/admin/school/classes/c1/", { auth: true }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("refuses to delete a class in use and offers to mark it inactive", async () => {
+    withClass({ ...JSS1A, name: "JSS1A", student_count: 30 });
+    withClass.check = {
+      can_delete: false,
+      reason: "JSS1A can't be deleted: it has 30 students. Mark it inactive instead so its records stay, or move its students to another class first.",
+      blockers: { students: 30 },
+      related: {},
+    };
+    http.patch.mockResolvedValue({ success: true });
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete JSS1A" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete JSS1A?" });
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/30 students/);
+    expect(within(dialog).queryByRole("button", { name: "Delete JSS1A" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark inactive instead" }));
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledWith("/api/admin/school/classes/c1/", { is_active: false }, { auth: true })
+    );
+    expect(http.del).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal if the class came into use after the check", async () => {
+    withClass();
+    withClass.check = { can_delete: true, reason: null, blockers: {}, related: {} };
+    http.del.mockRejectedValue(
+      Object.assign(new Error("Request failed"), {
+        status: 409,
+        data: { error: "JSS1 A can't be deleted: it has 1 exam. Mark it inactive instead.", blockers: { exams: 1 } },
+      })
+    );
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete JSS1 A" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete JSS1 A?" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Delete JSS1 A" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/1 exam/);
+    expect(within(dialog).getByRole("button", { name: "Mark inactive instead" })).toBeTruthy();
+  });
+});

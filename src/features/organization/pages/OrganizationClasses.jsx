@@ -2,15 +2,19 @@ import React, { useMemo, useState } from "react";
 import SchoolDataTable from "@/components/school-admin/SchoolDataTable";
 import useOrganizationClasses from "@/hooks/organization/useOrganizationClasses";
 import ClassFormModal from "../components/ClassFormModal";
+import ClassEditModal from "../components/ClassEditModal";
+import ClassDeleteDialog from "../components/ClassDeleteDialog";
 import SchoolSubjectsPanel from "../components/SchoolSubjectsPanel";
 import SchoolTimetablePanel from "../components/SchoolTimetablePanel";
-import { BookOpen, RefreshCw, Search, Users } from "lucide-react";
+import { BookOpen, Pencil, RefreshCw, Search, Trash2, Users } from "lucide-react";
 
 const OrganizationClasses = () => {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const classesApi = useOrganizationClasses({ page, search });
   const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState(null); // a class being fixed
+  const [deleting, setDeleting] = useState(null); // a class to delete
 
   const rows = useMemo(() => classesApi.classes.map((item) => ({
     ...item,
@@ -27,6 +31,18 @@ const OrganizationClasses = () => {
     await classesApi.createClasses(classes);
     setShowModal(false);
   };
+  const saveEdit = async (changes) => {
+    await classesApi.updateClass(editing.id, changes);
+    setEditing(null);
+  };
+  const confirmDelete = async () => {
+    await classesApi.deleteClass(deleting.id, deleting.name);
+    setDeleting(null);
+  };
+  const deactivate = async () => {
+    await classesApi.updateClass(deleting.id, { is_active: false });
+    setDeleting(null);
+  };
   const { notification } = classesApi;
 
   return (
@@ -34,7 +50,7 @@ const OrganizationClasses = () => {
       <div className="flex flex-col justify-between gap-4 border-b pb-4 sm:flex-row sm:items-center">
         <div>
           <h3 className="text-lg font-bold text-gray-800 sm:text-2xl">Class Management</h3>
-          <p className="text-sm text-gray-600">View and search classes in your organization</p>
+          <p className="text-sm text-gray-600">Add, fix or remove classes in your school</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => setShowModal(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add classes</button>
@@ -84,7 +100,22 @@ const OrganizationClasses = () => {
           { key: "displayTeacher", label: "Teacher" },
           { key: "displayStudents", label: "Students" },
           { key: "displayStatus", label: "Status" },
-          { key: "displayCreated", label: "Created" }
+          { key: "displayCreated", label: "Created" },
+          {
+            key: "manage",
+            label: "Manage",
+            sortable: false,
+            render: (_, row) => (
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setEditing(row)} aria-label={`Edit ${row.name}`} className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-3 text-gray-700 hover:bg-gray-50">
+                  <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                </button>
+                <button type="button" onClick={() => setDeleting(row)} aria-label={`Delete ${row.name}`} className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-3 text-red-700 hover:bg-red-50">
+                  <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+                </button>
+              </div>
+            )
+          }
         ]}
         showPagination={false}
       />
@@ -119,6 +150,16 @@ const OrganizationClasses = () => {
       <div className="border-t pt-5">
         <SchoolTimetablePanel />
       </div>
+      {editing && <ClassEditModal schoolClass={editing} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <ClassDeleteDialog
+          schoolClass={deleting}
+          onCheck={classesApi.checkDeleteClass}
+          onDelete={confirmDelete}
+          onDeactivate={deactivate}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       {showModal && <ClassFormModal saving={classesApi.mutating} onSave={saveClasses} onClose={() => setShowModal(false)} />}
     </div>
   );
