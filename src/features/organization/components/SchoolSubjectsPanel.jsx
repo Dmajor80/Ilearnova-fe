@@ -34,24 +34,35 @@ export default function SchoolSubjectsPanel() {
   const [saveError, setSaveError] = useState("");
   const [enrolling, setEnrolling] = useState(null);
 
+  // The classes and teachers the forms offer. Fetched again whenever a form
+  // opens, so classes added on this page since it loaded are offered; if that
+  // fails the previous lists stay.
+  const fetchChoices = useCallback(
+    () =>
+      Promise.all([
+        http.get("/api/admin/school/classes/", { auth: true, params: { page_size: 100 } }),
+        http.get("/api/admin/school/teachers/", { auth: true, params: { page_size: 100, status: "active" } }),
+      ]).then(([classPayload, teacherPayload]) => {
+        setClasses(listOf(classPayload, "classes"));
+        setTeachers(listOf(teacherPayload, "teachers"));
+      }),
+    []
+  );
+
+  const loadChoices = () => fetchChoices().catch(() => {});
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      const [subjectData, classPayload, teacherPayload] = await Promise.all([
-        schoolSubjectsApi.list({ page_size: 100 }),
-        http.get("/api/admin/school/classes/", { auth: true, params: { page_size: 100 } }),
-        http.get("/api/admin/school/teachers/", { auth: true, params: { page_size: 100, status: "active" } }),
-      ]);
+      const [subjectData] = await Promise.all([schoolSubjectsApi.list({ page_size: 100 }), fetchChoices()]);
       setSubjects(listOf(subjectData, "subjects"));
-      setClasses(listOf(classPayload, "classes"));
-      setTeachers(listOf(teacherPayload, "teachers"));
     } catch (err) {
       setLoadError(apiErrorDetails(err).messages.join(" "));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchChoices]);
 
   useEffect(() => {
     load();
@@ -81,6 +92,12 @@ export default function SchoolSubjectsPanel() {
   const openForm = (subject) => {
     setSaveError("");
     setEditing(subject);
+    loadChoices();
+  };
+
+  const openAdd = () => {
+    setAdding(true);
+    loadChoices();
   };
 
   const setCount = (subjectId, count) =>
@@ -97,7 +114,7 @@ export default function SchoolSubjectsPanel() {
           <p className="text-sm text-gray-600">Subjects belong to a class, or have no class and only the students you enrol.</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add subjects</button>
+          <button type="button" onClick={openAdd} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add subjects</button>
           <button type="button" onClick={load} aria-label="Refresh subjects" className="min-h-[44px] rounded-lg border px-3 text-gray-700 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </div>

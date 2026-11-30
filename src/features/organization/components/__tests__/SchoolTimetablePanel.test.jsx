@@ -120,4 +120,26 @@ describe("SchoolTimetablePanel", () => {
       )
     );
   });
+
+  // Classes and subjects added on the same page (above) since it opened are
+  // offered when the slot form opens, without reloading the page.
+  it("offers classes and subjects added since the page opened", async () => {
+    let classes = [];
+    let subjects = [];
+    http.get.mockImplementation((url) => {
+      if (url === "/api/admin/school/timetable/") return Promise.resolve({ success: true, data: { entries: ENTRIES } });
+      if (url === "/api/admin/school/subjects/") return Promise.resolve({ success: true, data: { subjects } });
+      if (url === "/api/admin/school/classes/") return Promise.resolve({ success: true, data: { classes } });
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    render(<SchoolTimetablePanel />);
+    await screen.findByRole("row", { name: /French/ });
+
+    classes = [{ id: "c9", name: "JSS1A" }]; // admin adds a class
+    subjects = [{ id: "bi", name: "Biology", classname: "c9", class_name: "JSS1A" }]; // and a subject
+    fireEvent.click(screen.getByRole("button", { name: "Add slot" }));
+    const slotFor = screen.getByLabelText("Slot for");
+    expect(await within(slotFor).findByRole("option", { name: "JSS1A (whole class)" })).toBeTruthy();
+    expect(within(slotFor).getByRole("option", { name: "Biology — JSS1A" })).toBeTruthy();
+  });
 });

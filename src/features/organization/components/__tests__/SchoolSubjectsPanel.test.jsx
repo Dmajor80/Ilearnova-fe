@@ -144,4 +144,27 @@ describe("SchoolSubjectsPanel", () => {
     expect(within(dialog).getByLabelText("Subject 2 name").getAttribute("aria-invalid")).toBe("true");
     expect(within(dialog).getByLabelText("Subject 2 name").value).toBe("Maths");
   });
+
+  // Bug: classes added on the same page (Add classes, above) were missing
+  // from the Add subjects class list until the page was reloaded, because the
+  // panel only loaded classes when it first appeared.
+  it("offers classes added since the page opened", async () => {
+    let classes = [];
+    http.get.mockImplementation((url) => {
+      if (url === "/api/admin/school/subjects/") return Promise.resolve({ success: true, data: { subjects: SUBJECTS } });
+      if (url === "/api/admin/school/classes/") return Promise.resolve({ success: true, data: { classes } });
+      if (url === "/api/admin/school/teachers/") return Promise.resolve({ success: true, data: { teachers: [] } });
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    render(<SchoolSubjectsPanel />);
+    await screen.findByRole("region", { name: "Subjects without a class" });
+
+    classes = [{ id: "c9", name: "JSS1A" }, { id: "c10", name: "JSS1B" }]; // admin adds classes
+    fireEvent.click(screen.getByRole("button", { name: "Add subjects" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add subjects" });
+    const classSelect = within(dialog).getByLabelText("Subject 1 class");
+    expect(await within(classSelect).findByRole("option", { name: "JSS1A" })).toBeTruthy();
+    expect(within(classSelect).getByRole("option", { name: "JSS1B" })).toBeTruthy();
+  });
 });
+
