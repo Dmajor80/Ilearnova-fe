@@ -158,11 +158,13 @@ export default function PeopleDirectory({ kind, refreshToken }) {
     }
   };
 
+  /** The form shows a failure itself (rejects with the API error); success is reported on the page. */
   const save = async (data) => {
-    const ok = editing === "new"
-      ? await act(() => api.create(data), `Added ${data.email}.`)
-      : await act(() => api.update(editing, data), `Saved ${nameOf(editing)}.`);
-    if (ok) setEditing(null);
+    setMessage(null);
+    if (editing === "new") await api.create(data);
+    else await api.update(editing, data);
+    setMessage({ type: "success", text: editing === "new" ? `Added ${data.email}.` : `Saved ${nameOf(editing)}.` });
+    setEditing(null);
   };
 
   /** The dialog shows a failure itself; success is reported on the page. */

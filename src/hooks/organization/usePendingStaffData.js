@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { http } from "@/api/baseClient";
 import useNotification from "@/hooks/useNotification";
 import { getNotificationType, getUserFriendlyMessage, parseError } from "@/lib/errorHandler";
+import { SCHOOL_MEMBERS_CHANGED, announceSchoolMembersChanged } from "@/lib/schoolMembersEvents";
 
 const pendingStaffPath = "/api/admin/school/pending-staff/";
 
@@ -32,6 +33,8 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState(null);
   const requestId = useRef(0);
+  // Marks this hook's own announcements, which it has already reloaded for.
+  const selfRef = useRef({});
 
   const refreshData = useCallback(async () => {
     const request = ++requestId.current;
@@ -84,6 +87,17 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
     if (enabled) refreshDataRef.current();
   }, [currentPage, enabled]);
 
+  // Someone was verified, added, removed... elsewhere (e.g. the people
+  // directory): reload so counts like the sidebar badge stay right.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onChange = (event) => {
+      if (event.detail?.source !== selfRef.current) refreshDataRef.current();
+    };
+    window.addEventListener(SCHOOL_MEMBERS_CHANGED, onChange);
+    return () => window.removeEventListener(SCHOOL_MEMBERS_CHANGED, onChange);
+  }, [enabled]);
+
   const fetchPendingStaffDetails = useCallback(async (staffId) => {
     try {
       const payload = await http.get(`${pendingStaffPath}${staffId}/`, { auth: true });
@@ -112,6 +126,7 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
       }
 
       notify(successMessage, "success");
+      announceSchoolMembersChanged({ kind: role, source: selfRef.current });
       if (pendingStaff.length === 1 && currentPage > 1) {
         setCurrentPage((page) => Math.max(1, page - 1));
       } else {
@@ -128,7 +143,7 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
     } finally {
       setMutating(false);
     }
-  }, [currentPage, notify, noun, pendingStaff.length, refreshData]);
+  }, [currentPage, notify, noun, pendingStaff.length, refreshData, role]);
 
   const updatePendingStaff = useCallback((staffId, data) =>
     runMutation(staffId, { method: "PUT", data, name: "update" }, `${label} request updated.`),
@@ -153,6 +168,7 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
       const payload = await http.post(`${pendingStaffPath}bulk-verify/`, { ids }, { auth: true });
       const result = unwrapResponse(payload) || {};
       notify(`Verified ${result.verified ?? ids.length} ${noun}(s).`, "success");
+      announceSchoolMembersChanged({ kind: role, source: selfRef.current });
       if (currentPage > 1) setCurrentPage(1);
       else await refreshData();
       return result;
@@ -163,7 +179,7 @@ export default function usePendingStaffData(role = "teacher", { enabled = true }
     } finally {
       setMutating(false);
     }
-  }, [currentPage, notify, noun, refreshData]);
+  }, [currentPage, notify, noun, refreshData, role]);
 
   return {
     pendingStaff,

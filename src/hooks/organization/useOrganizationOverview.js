@@ -7,6 +7,7 @@ import {
   getUserFriendlyMessage,
   parseError
 } from "@/lib/errorHandler";
+import { SCHOOL_MEMBERS_CHANGED } from "@/lib/schoolMembersEvents";
 
 export default function useOrganizationOverview() {
   const notification = useNotification("info", 5000);
@@ -84,6 +85,13 @@ export default function useOrganizationOverview() {
 
   useEffect(() => {
     refreshDataRef.current();
+  }, []);
+
+  // Student / teacher counts change when people are added, verified or removed.
+  useEffect(() => {
+    const onChange = () => refreshDataRef.current();
+    window.addEventListener(SCHOOL_MEMBERS_CHANGED, onChange);
+    return () => window.removeEventListener(SCHOOL_MEMBERS_CHANGED, onChange);
   }, []);
 
   return {
