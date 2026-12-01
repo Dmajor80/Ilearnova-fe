@@ -116,6 +116,58 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
     }
   }, [notify, fetchClasses]);
 
+  const reload = useCallback(async () => {
+    try {
+      await fetchClasses();
+    } catch {
+      // fetchClasses already reports why the list could not be reloaded.
+    }
+  }, [fetchClasses]);
+
+  /** Change one class (name, teacher, description, is_active). Rethrows the request error. */
+  const updateClass = useCallback(async (id, changes) => {
+    setMutating(true);
+    try {
+      const payload = await http.patch(`/api/admin/school/classes/${id}/`, changes, { auth: true });
+      notify("Class updated.", "success");
+      await reload();
+      return payload?.data ?? payload;
+    } finally {
+      setMutating(false);
+    }
+  }, [notify, reload]);
+
+  /** `{ can_delete, reason, blockers, related }` for a class, before asking to delete it. */
+  const checkDeleteClass = useCallback(async (id) => {
+    const payload = await http.get(`/api/admin/school/classes/${id}/delete-check/`, { auth: true });
+    return payload?.data ?? payload;
+  }, []);
+
+  /** Delete a class. A class in use is refused (409) and the error is rethrown. */
+  const deleteClass = useCallback(async (id, name) => {
+    setMutating(true);
+    try {
+      await http.del(`/api/admin/school/classes/${id}/`, { auth: true });
+      notify(name ? `${name} deleted.` : "Class deleted.", "success");
+      await reload();
+    } finally {
+      setMutating(false);
+    }
+  }, [notify, reload]);
+
+  /** Move every student in class `id` to class `toClass`. Rethrows the request error. */
+  const moveStudents = useCallback(async (id, toClass) => {
+    setMutating(true);
+    try {
+      const payload = await http.post(`/api/admin/school/classes/${id}/move-students/`, { to_class: toClass }, { auth: true });
+      notify(payload?.message || "Students moved.", "success");
+      await reload();
+      return payload?.data ?? payload;
+    } finally {
+      setMutating(false);
+    }
+  }, [notify, reload]);
+
   const refreshData = useCallback(async (resetFailures = false) => {
     if (organizationLoading) return;
 
@@ -153,6 +205,10 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
     refreshData,
     resetFailedEndpoints: circuitBreaker.resetAllEndpoints,
     createClasses,
+    updateClass,
+    checkDeleteClass,
+    deleteClass,
+    moveStudents,
 
     notification
   };
