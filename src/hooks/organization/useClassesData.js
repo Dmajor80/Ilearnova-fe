@@ -155,6 +155,19 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
     }
   }, [notify, reload]);
 
+  /** Move every student in class `id` to class `toClass`. Rethrows the request error. */
+  const moveStudents = useCallback(async (id, toClass) => {
+    setMutating(true);
+    try {
+      const payload = await http.post(`/api/admin/school/classes/${id}/move-students/`, { to_class: toClass }, { auth: true });
+      notify(payload?.message || "Students moved.", "success");
+      await reload();
+      return payload?.data ?? payload;
+    } finally {
+      setMutating(false);
+    }
+  }, [notify, reload]);
+
   const refreshData = useCallback(async (resetFailures = false) => {
     if (organizationLoading) return;
 
@@ -195,6 +208,7 @@ export default function useClassesData({ page = 1, search = "" } = {}) {
     updateClass,
     checkDeleteClass,
     deleteClass,
+    moveStudents,
 
     notification
   };

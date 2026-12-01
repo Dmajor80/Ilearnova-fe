@@ -240,3 +240,85 @@ describe("Fix or delete a class", () => {
     expect(within(dialog).getByRole("button", { name: "Mark inactive instead" })).toBeTruthy();
   });
 });
+
+// "Move students": everyone in a class goes to another class, e.g. the 30
+// pupils put in "JSS1 A" by mistake go to "JSS1A" so "JSS1 A" can be deleted.
+describe("Move a class's students", () => {
+  const WRONG = { id: "c1", name: "JSS1 A", student_count: 30, is_active: true };
+  const RIGHT = { id: "c2", name: "JSS1A", student_count: 0, is_active: true };
+  const BLOCKED = {
+    can_delete: false,
+    reason: "JSS1 A can't be deleted: it has 30 students. Mark it inactive instead so its records stay, or move its students to another class first.",
+    blockers: { students: 30 },
+    related: {},
+  };
+  let check;
+  beforeEach(() => {
+    check = BLOCKED;
+    http.get.mockImplementation((path) => {
+      const url = String(path);
+      if (url.includes("/teachers")) return Promise.resolve(TEACHERS);
+      if (url.includes("delete-check")) return Promise.resolve(check);
+      return Promise.resolve({ success: true, data: { classes: [WRONG, RIGHT], pagination: { total: 2, has_next: false, has_prev: false } } });
+    });
+  });
+
+  it("moves everyone to the chosen class", async () => {
+    http.post.mockResolvedValue({ success: true, message: "Moved 30 students from JSS1 A to JSS1A.", data: { moved: 30 } });
+    render(<OrganizationClasses />);
+    expect(screen.queryByRole("button", { name: "Move students out of JSS1A" })).toBeNull(); // empty class
+    fireEvent.click(await screen.findByRole("button", { name: "Move students out of JSS1 A" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move students out of JSS1 A" });
+    expect(dialog.textContent).toMatch(/all 30 students/);
+    const select = within(dialog).getByLabelText("Move them to");
+    await within(select).findByRole("option", { name: "JSS1A" });
+    expect(within(select).queryByRole("option", { name: "JSS1 A" })).toBeNull(); // not into itself
+    fireEvent.change(select, { target: { value: "c2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move students" }));
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith("/api/admin/school/classes/c1/move-students/", { to_class: "c2" }, { auth: true })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Move students/ })).toBeNull());
+    expect(await screen.findByText("Moved 30 students from JSS1 A to JSS1A.")).toBeTruthy();
+  });
+
+  it("shows why a move failed inside the dialog", async () => {
+    http.post.mockRejectedValue(
+      Object.assign(new Error("Validation failed"), {
+        status: 400,
+        data: { success: false, error: "Validation failed", field_errors: { to_class: ["That class isn't in your school."] } },
+      })
+    );
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Move students out of JSS1 A" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move students out of JSS1 A" });
+    const select = within(dialog).getByLabelText("Move them to");
+    await within(select).findByRole("option", { name: "JSS1A" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move students" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Choose the class/);
+    expect(http.post).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: "c2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move students" }));
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toMatch(/isn't in your school/));
+  });
+
+  it("from a refused delete: move the students, then delete the emptied class", async () => {
+    http.post.mockResolvedValue({ success: true, data: { moved: 30 } });
+    http.del.mockResolvedValue({ success: true });
+    render(<OrganizationClasses />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete JSS1 A" }));
+    let confirm = await screen.findByRole("alertdialog", { name: "Delete JSS1 A?" });
+    fireEvent.click(await within(confirm).findByRole("button", { name: "Move students first" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Move students out of JSS1 A" });
+    const select = within(dialog).getByLabelText("Move them to");
+    await within(select).findByRole("option", { name: "JSS1A" });
+    check = { can_delete: true, reason: null, blockers: {}, related: {} };
+    fireEvent.change(select, { target: { value: "c2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move students" }));
+
+    confirm = await screen.findByRole("alertdialog", { name: "Delete JSS1 A?" });
+    fireEvent.click(await within(confirm).findByRole("button", { name: "Delete JSS1 A" }));
+    await waitFor(() => expect(http.del).toHaveBeenCalledWith("/api/admin/school/classes/c1/", { auth: true }));
+  });
+});

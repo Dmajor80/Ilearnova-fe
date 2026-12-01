@@ -8,9 +8,10 @@ const listOf = (counts = {}) =>
  * Delete a class added by mistake. First asks the server what deleting it
  * would do: an unused class is deleted with its subjects and timetable slots
  * (after a confirm that names them); a class with students or recorded work
- * can't be, and the dialog says why and offers to mark it inactive instead.
+ * can't be, and the dialog says why and offers to mark it inactive instead,
+ * or (when students are the reason) to move them to another class first.
  */
-export default function ClassDeleteDialog({ schoolClass, onCheck, onDelete, onDeactivate, onClose }) {
+export default function ClassDeleteDialog({ schoolClass, onCheck, onDelete, onDeactivate, onMoveStudents, onClose }) {
   const titleId = `${useId()}-title`;
   const [check, setCheck] = useState(null);
   const [error, setError] = useState("");
@@ -43,6 +44,7 @@ export default function ClassDeleteDialog({ schoolClass, onCheck, onDelete, onDe
 
   const extras = listOf(check?.related);
   const canDeactivate = check && !check.can_delete && schoolClass.is_active !== false;
+  const hasStudents = Boolean(check && !check.can_delete && check.blockers?.students);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -64,6 +66,11 @@ export default function ClassDeleteDialog({ schoolClass, onCheck, onDelete, onDe
           <button type="button" onClick={onClose} className="min-h-[44px] rounded-lg bg-gray-200 px-4 text-gray-700 hover:bg-gray-300">
             {check?.can_delete ? "Cancel" : "Close"}
           </button>
+          {hasStudents && onMoveStudents && (
+            <button type="button" disabled={busy} onClick={onMoveStudents} className="min-h-[44px] rounded-lg border border-indigo-600 px-4 text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
+              Move students first
+            </button>
+          )}
           {canDeactivate && (
             <button type="button" disabled={busy} onClick={() => run(onDeactivate)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 text-white hover:bg-indigo-700 disabled:opacity-50">
               {busy ? "Saving..." : "Mark inactive instead"}

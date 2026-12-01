@@ -4,9 +4,10 @@ import useOrganizationClasses from "@/hooks/organization/useOrganizationClasses"
 import ClassFormModal from "../components/ClassFormModal";
 import ClassEditModal from "../components/ClassEditModal";
 import ClassDeleteDialog from "../components/ClassDeleteDialog";
+import ClassMoveStudentsDialog from "../components/ClassMoveStudentsDialog";
 import SchoolSubjectsPanel from "../components/SchoolSubjectsPanel";
 import SchoolTimetablePanel from "../components/SchoolTimetablePanel";
-import { BookOpen, Pencil, RefreshCw, Search, Trash2, Users } from "lucide-react";
+import { ArrowRightLeft, BookOpen, Pencil, RefreshCw, Search, Trash2, Users } from "lucide-react";
 
 const OrganizationClasses = () => {
   const [page, setPage] = useState(1);
@@ -15,6 +16,9 @@ const OrganizationClasses = () => {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null); // a class being fixed
   const [deleting, setDeleting] = useState(null); // a class to delete
+  // A class whose students are being moved; `thenDelete` when the admin came
+  // from Delete, so the emptied class's delete dialog opens again afterwards.
+  const [moving, setMoving] = useState(null);
 
   const rows = useMemo(() => classesApi.classes.map((item) => ({
     ...item,
@@ -42,6 +46,12 @@ const OrganizationClasses = () => {
   const deactivate = async () => {
     await classesApi.updateClass(deleting.id, { is_active: false });
     setDeleting(null);
+  };
+  const moveStudents = async (toClass) => {
+    await classesApi.moveStudents(moving.schoolClass.id, toClass);
+    const { schoolClass, thenDelete } = moving;
+    setMoving(null);
+    if (thenDelete) setDeleting({ ...schoolClass, student_count: 0 });
   };
   const { notification } = classesApi;
 
@@ -110,6 +120,11 @@ const OrganizationClasses = () => {
                 <button type="button" onClick={() => setEditing(row)} aria-label={`Edit ${row.name}`} className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-3 text-gray-700 hover:bg-gray-50">
                   <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
                 </button>
+                {Number(row.student_count) > 0 && (
+                  <button type="button" onClick={() => setMoving({ schoolClass: row })} aria-label={`Move students out of ${row.name}`} className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-3 text-gray-700 hover:bg-gray-50">
+                    <ArrowRightLeft className="h-4 w-4" aria-hidden="true" /> Move students
+                  </button>
+                )}
                 <button type="button" onClick={() => setDeleting(row)} aria-label={`Delete ${row.name}`} className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-red-200 px-3 text-red-700 hover:bg-red-50">
                   <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
                 </button>
@@ -157,8 +172,15 @@ const OrganizationClasses = () => {
           onCheck={classesApi.checkDeleteClass}
           onDelete={confirmDelete}
           onDeactivate={deactivate}
+          onMoveStudents={() => {
+            setMoving({ schoolClass: deleting, thenDelete: true });
+            setDeleting(null);
+          }}
           onClose={() => setDeleting(null)}
         />
+      )}
+      {moving && (
+        <ClassMoveStudentsDialog schoolClass={moving.schoolClass} onMove={moveStudents} onClose={() => setMoving(null)} />
       )}
       {showModal && <ClassFormModal saving={classesApi.mutating} onSave={saveClasses} onClose={() => setShowModal(false)} />}
     </div>
