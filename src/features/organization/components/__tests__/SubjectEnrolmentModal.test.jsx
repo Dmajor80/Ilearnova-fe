@@ -123,14 +123,46 @@ describe("SubjectEnrolmentModal", () => {
       });
     });
 
-    it("shows the class's students as a count and lists only the extras", async () => {
+    it("lists the class's students apart from the extras", async () => {
       render(<SubjectEnrolmentModal subject={MATHS} onClose={() => {}} />);
       const extras = await screen.findByRole("list", { name: "Extra students" });
       expect(within(extras).getByText("Chidi Eze")).toBeTruthy();
       expect(within(extras).queryByText("Ada Obi")).toBeNull();
-      expect(screen.getByText("From JSS1A: 1 student (manage them in the class)")).toBeTruthy();
+      const fromClass = screen.getByRole("list", { name: "Students from JSS1A" });
+      expect(within(fromClass).getByText("Ada Obi")).toBeTruthy();
       expect(screen.getByText("2 students: 1 from JSS1A, 1 extra")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Remove Ada Obi" })).toBeNull();
+    });
+
+    it("removes a class member who doesn't take it, then adds them back", async () => {
+      // Musa is in JSS1A but takes IRK, not CRK.
+      const CRK = { id: "k1", name: "CRK", classname: "c1", class_name: "JSS1A", student_count: 2 };
+      const MUSA = { id: "u-musa", student_role_id: "r-musa", name: "Musa Bello", via: "class" };
+      const crkRoster = (students, optedOut = []) => ({
+        success: true,
+        data: { subject_id: "k1", class_name: "JSS1A", count: students.length, students, opted_out: optedOut },
+      });
+      const get = http.get.getMockImplementation();
+      http.get.mockImplementation((url, ...rest) =>
+        url === "/api/admin/school/subjects/k1/students/"
+          ? Promise.resolve(crkRoster([ADA_CLASS, MUSA]))
+          : get(url, ...rest)
+      );
+      http.del.mockResolvedValue(crkRoster([ADA_CLASS], [MUSA]));
+      http.post.mockResolvedValue(crkRoster([ADA_CLASS, MUSA]));
+      const onChanged = vi.fn();
+      render(<SubjectEnrolmentModal subject={CRK} onClose={() => {}} onChanged={onChanged} />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Remove Musa Bello from CRK" }));
+      expect(await screen.findByText("1 student: 1 from JSS1A, 0 extra; 1 not taking it")).toBeTruthy();
+      expect(http.del).toHaveBeenCalledWith("/api/admin/school/subjects/k1/students/u-musa/", { auth: true });
+      expect(onChanged).toHaveBeenCalledWith(1);
+      const notTaking = screen.getByRole("list", { name: "Not taking CRK (1 student)" });
+      expect(within(notTaking).getByText("Musa Bello")).toBeTruthy();
+
+      fireEvent.click(within(notTaking).getByRole("button", { name: "Add Musa Bello back to CRK" }));
+      expect(await screen.findByText("2 students: 2 from JSS1A, 0 extra")).toBeTruthy();
+      expect(http.post).toHaveBeenCalledWith("/api/admin/school/subjects/k1/students/", { student_ids: ["u-musa"] }, { auth: true });
+      expect(screen.queryByRole("list", { name: /Not taking CRK/ })).toBeNull();
     });
 
     it("adds a student from another class but not one already in the class", async () => {

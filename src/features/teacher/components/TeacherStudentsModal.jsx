@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { searchTeacherSchoolStudents } from "@/api/teacher";
 import { apiErrorDetails } from "@/lib/apiHelpers";
+import ClassMembersSection from "@/components/subjects/ClassMembersSection";
 
 const SEARCH_DELAY_MS = 250;
 
@@ -13,6 +14,8 @@ const listOf = (payload) => {
   if (Array.isArray(data)) return data;
   return Array.isArray(data?.students) ? data.students : [];
 };
+// A class subject's students who don't take it (next to ``data``).
+const optedOutOf = (payload) => (Array.isArray(payload?.opted_out) ? payload.opted_out : []);
 
 /**
  * A teacher adds the school's students to, or removes them from, one of their
@@ -20,13 +23,24 @@ const listOf = (payload) => {
  * admin). ``load()``, ``add(ids)`` and ``remove(ids)`` return the API payload
  * with the new roster; ``onChanged(count)`` fires after each change.
  *
- * ``fromClass`` (a class name) is for a class subject: its class's students
- * (roster rows with ``via: "class"``) are only counted, since they are
- * managed in the class; the teacher adds and removes extra students from
- * other classes.
+ * ``fromClass`` (a class name) is for a class subject (``subjectName``): its
+ * class's students (roster rows with ``via: "class"``) are listed apart, and
+ * any who don't take it can be removed from it (e.g. CRK for a pupil who
+ * takes IRK; they stay in the class) and added back. The teacher also adds
+ * and removes extra students from other classes.
  */
-export default function TeacherStudentsModal({ title, load, add, remove, onClose, onChanged, fromClass = "" }) {
+export default function TeacherStudentsModal({
+  title,
+  load,
+  add,
+  remove,
+  onClose,
+  onChanged,
+  fromClass = "",
+  subjectName = "this subject",
+}) {
   const [current, setCurrent] = useState([]);
+  const [optedOut, setOptedOut] = useState([]);
   const [loadingRoster, setLoadingRoster] = useState(true);
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
@@ -39,7 +53,11 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
   useEffect(() => {
     let live = true;
     loadRef.current()
-      .then((payload) => live && setCurrent(listOf(payload)))
+      .then((payload) => {
+        if (!live) return;
+        setCurrent(listOf(payload));
+        setOptedOut(optedOutOf(payload));
+      })
       .catch((err) => live && setError(errorText(err)))
       .finally(() => live && setLoadingRoster(false));
     return () => {
@@ -66,8 +84,10 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
     setBusyId(studentId);
     setError("");
     try {
-      const students = listOf(await call([studentId]));
+      const payload = await call([studentId]);
+      const students = listOf(payload);
       setCurrent(students);
+      setOptedOut(optedOutOf(payload));
       onChanged?.(students.length);
     } catch (err) {
       setError(errorText(err));
@@ -80,6 +100,7 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
   const classIds = new Set(
     current.filter((student) => fromClass && student.via === "class").map((student) => String(student.id))
   );
+  const optedOutIds = new Set(optedOut.map((student) => String(student.id)));
   const listed = current.filter((student) => !classIds.has(String(student.id)));
   const listLabel = fromClass ? "Extra students" : "Current students";
 
@@ -98,7 +119,8 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
               {loadingRoster
                 ? "Loading students..."
                 : fromClass
-                  ? `${plural(current.length)}: ${classIds.size} from ${fromClass}, ${listed.length} extra`
+                  ? `${plural(current.length)}: ${classIds.size} from ${fromClass}, ${listed.length} extra` +
+                    (optedOut.length ? `; ${optedOut.length} not taking it` : "")
                   : plural(current.length)}
             </p>
           </div>
@@ -109,12 +131,20 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
 
         <div className="grid flex-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
           <section aria-labelledby="teacher-current-heading">
-            <h4 id="teacher-current-heading" className="mb-2 font-semibold text-gray-800">{listLabel}</h4>
-            {fromClass && !loadingRoster && (
-              <p className="mb-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
-                From {fromClass}: {plural(classIds.size)} (manage them in the class)
-              </p>
+            {fromClass && (
+              <ClassMembersSection
+                subjectName={subjectName}
+                className={fromClass}
+                members={current.filter((student) => classIds.has(String(student.id)))}
+                optedOut={optedOut}
+                nameOf={nameOf}
+                busyId={busyId}
+                loading={loadingRoster}
+                onRemove={(student) => apply(student.id, remove)}
+                onRestore={(student) => apply(student.id, add)}
+              />
             )}
+            <h4 id="teacher-current-heading" className="mb-2 font-semibold text-gray-800">{listLabel}</h4>
             <ul aria-label={listLabel} className="divide-y rounded-lg border">
               {listed.map((student) => (
                 <li key={student.id} className="flex items-center justify-between gap-2 p-3">
@@ -157,6 +187,7 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
             <ul aria-label="School students" aria-busy={searching} className="divide-y rounded-lg border">
               {results.map((student) => {
                 const inClass = classIds.has(String(student.id));
+                const returning = optedOutIds.has(String(student.id));
                 const taken = inClass || currentIds.has(String(student.id));
                 return (
                   <li key={student.id} className="flex items-center justify-between gap-2 p-3">
@@ -171,7 +202,7 @@ export default function TeacherStudentsModal({ title, load, add, remove, onClose
                       aria-label={`Add ${nameOf(student)}`}
                       className="rounded-lg bg-indigo-600 px-3 py-1 text-sm text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {inClass ? "In class" : taken ? "Added" : "Add"}
+                      {inClass ? "In class" : taken ? "Added" : returning ? "Add back" : "Add"}
                     </button>
                   </li>
                 );

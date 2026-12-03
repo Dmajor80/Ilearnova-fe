@@ -169,4 +169,102 @@ describe("TeacherResults", () => {
     render(<TeacherResults />);
     expect(await screen.findByText(/not assigned to any subject/)).toBeTruthy();
   });
+
+  it("lets staff delete the result of a student who no longer takes the subject", async () => {
+    const result = { id: "res-musa", scores: { ca_1: "0" }, remark: "", is_published: false };
+    const sheet = {
+      ...SHEET,
+      students: [
+        { ...SHEET.students[0], takes_subject: true },
+        { student_id: "musa", student_name: "Musa Bello", email: "m@x.ng", takes_subject: false, result },
+      ],
+    };
+    http.get.mockImplementation((path) =>
+      path.endsWith("/scores/") ? Promise.resolve({ success: true, data: sheet }) : respond(path)
+    );
+    http.del.mockResolvedValue(null);
+    render(<TeacherResults />);
+
+    expect(await screen.findByText(/No longer takes this subject/)).toBeTruthy();
+    expect(screen.getByLabelText("Musa Bello CA 1").disabled).toBe(true);
+    expect(screen.getByText(/1 student\(s\)/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Musa Bello's result" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    await waitFor(() => expect(http.del).toHaveBeenCalledWith("/api/results/entries/res-musa/", { auth: true }));
+    expect(await screen.findByText(/Deleted Musa Bello's result/)).toBeTruthy();
+  });
+
+  describe("report card comments tab", () => {
+    const COMMENTS = {
+      class_id: "c1",
+      class_name: "JSS2A",
+      can_comment_as: ["class_teacher"],
+      students: [
+        {
+          student_id: "ada",
+          student_name: "Ada Obi",
+          average: "75.00",
+          average_grade: "A",
+          class_teacher_comment: "",
+          class_teacher_name: null,
+          principal_comment: "Promoted on merit.",
+          principal_name: "Grace Eze",
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      http.get.mockImplementation((path) => {
+        if (path === "/api/results/classes/") return Promise.resolve({ success: true, data: [{ id: "c1", name: "JSS2A" }] });
+        if (path === "/api/results/classes/c1/comments/") return Promise.resolve({ success: true, data: COMMENTS });
+        return respond(path);
+      });
+    });
+
+    it("lets the class teacher write their comment but not the principal's", async () => {
+      http.put.mockResolvedValue({
+        success: true,
+        data: {
+          ...COMMENTS,
+          students: [{ ...COMMENTS.students[0], class_teacher_comment: "A hardworking pupil.", class_teacher_name: "Musa Bello" }],
+        },
+      });
+      render(<TeacherResults />);
+      fireEvent.click(await screen.findByRole("tab", { name: "Report card comments" }));
+
+      const mine = await screen.findByLabelText("Class teacher's comment for Ada Obi");
+      const principals = screen.getByLabelText("Principal's comment for Ada Obi");
+      expect(principals.disabled).toBe(true);
+      expect(principals.value).toBe("Promoted on merit.");
+
+      fireEvent.change(mine, { target: { value: "A hardworking pupil." } });
+      fireEvent.click(screen.getByRole("button", { name: /Save \(1\)/ }));
+      await waitFor(() =>
+        expect(http.put).toHaveBeenCalledWith(
+          "/api/results/classes/c1/comments/",
+          expect.objectContaining({
+            comments: [{ student_id: "ada", class_teacher_comment: "A hardworking pupil." }],
+          }),
+          { auth: true }
+        )
+      );
+      expect(await screen.findByText("Saved comments for 1 student(s).")).toBeTruthy();
+      expect(screen.getByText("by Musa Bello")).toBeTruthy();
+    });
+
+    it("shows a read-only view to a teacher who can't comment", async () => {
+      http.get.mockImplementation((path) => {
+        if (path === "/api/results/classes/") return Promise.resolve({ success: true, data: [{ id: "c1", name: "JSS2A" }] });
+        if (path === "/api/results/classes/c1/comments/")
+          return Promise.resolve({ success: true, data: { ...COMMENTS, can_comment_as: [] } });
+        return respond(path);
+      });
+      render(<TeacherResults />);
+      fireEvent.click(await screen.findByRole("tab", { name: "Report card comments" }));
+      expect((await screen.findByLabelText("Class teacher's comment for Ada Obi")).disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
+      expect(screen.getByText(/Only this class's teacher and the principal/)).toBeTruthy();
+    });
+  });
 });

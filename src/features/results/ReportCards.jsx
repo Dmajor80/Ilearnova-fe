@@ -4,6 +4,11 @@ import { resultsApi } from "@/api/resultsApi";
 import { apiErrorDetails, averageText, fmt, safeName, saveBlob, scoreColumns } from "./resultsUtils";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 
+const COMMENTS = [
+  { field: "class_teacher_comment", by: "class_teacher_name", label: "Class teacher's comment" },
+  { field: "principal_comment", by: "principal_name", label: "Principal's comment" },
+];
+
 function ReportCard({ report, onDownload, downloading }) {
   const { headings, cells } = scoreColumns(report.subjects);
   return (
@@ -83,6 +88,18 @@ function ReportCard({ report, onDownload, downloading }) {
           </dd>
         </div>
       </dl>
+
+      {(report.class_teacher_comment || report.principal_comment) && (
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+          {COMMENTS.filter(({ field }) => report[field]).map(({ field, by, label }) => (
+            <div key={field} className="rounded-lg border p-3">
+              <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</dt>
+              <dd className="mt-1 whitespace-pre-line text-gray-800">{report[field]}</dd>
+              {report[by] && <dd className="mt-1 text-xs text-gray-500">{report[by]}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
     </article>
   );
 }
