@@ -69,7 +69,14 @@ export const resultsApi = {
     unwrap(
       await http.post(`${RESULTS}/subjects/${subjectId}/publish/`, { ...period, publish }, { auth: true })
     ),
+  /** Delete one saved result, e.g. for a student who no longer takes the subject. */
+  deleteResult: (resultId) => http.del(`${RESULTS}/entries/${resultId}/`, { auth: true }),
   broadsheet: (classId, period) => get(`${RESULTS}/classes/${classId}/broadsheet/`, period),
+  /** The class's students with their average and report card comments. */
+  reportComments: (classId, period) => get(`${RESULTS}/classes/${classId}/comments/`, period),
+  /** `comments`: [{ student_id, class_teacher_comment?, principal_comment? }]. */
+  saveReportComments: async (classId, period, comments) =>
+    unwrap(await http.put(`${RESULTS}/classes/${classId}/comments/`, { ...period, comments }, { auth: true })),
 
   // Students and parents
   myReports: (period) => get(`${RESULTS}/me/`, period),

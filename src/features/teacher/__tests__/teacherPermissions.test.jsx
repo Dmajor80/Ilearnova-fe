@@ -178,7 +178,7 @@ describe("teacher controls from permissions", () => {
       render(<ClassManagement />);
       await openClass("JSS1A");
       pickSubject("Mathematics");
-      expect(screen.queryByRole("button", { name: /Add students from other classes/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Manage students in/ })).toBeNull();
     });
 
     it("is hidden for a subject another teacher teaches", async () => {
@@ -186,7 +186,7 @@ describe("teacher controls from permissions", () => {
       render(<ClassManagement />);
       await openClass("JSS1A");
       pickSubject("English");
-      expect(screen.queryByRole("button", { name: /Add students from other classes/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Manage students in/ })).toBeNull();
     });
 
     it("adds a student from another class to an own class subject", async () => {
@@ -194,13 +194,14 @@ describe("teacher controls from permissions", () => {
       render(<ClassManagement />);
       await openClass("JSS1A");
       pickSubject("Mathematics");
-      fireEvent.click(screen.getByRole("button", { name: /Add students from other classes/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Manage students in/ }));
 
       const dialog = await screen.findByRole("dialog", { name: "Students in Mathematics (JSS1A)" });
       const extras = await within(dialog).findByRole("list", { name: "Extra students" });
       expect(within(extras).getByText("Chidi Eze")).toBeTruthy();
       expect(within(extras).queryByText("Ada Obi")).toBeNull();
-      expect(within(dialog).getByText("From JSS1A: 1 student (manage them in the class)")).toBeTruthy();
+      const fromClass = within(dialog).getByRole("list", { name: "Students from JSS1A" });
+      expect(within(fromClass).getByText("Ada Obi")).toBeTruthy();
 
       const results = within(dialog).getByRole("list", { name: "School students" });
       const ada = await within(results).findByRole("button", { name: "Add Ada Obi" });
@@ -218,6 +219,29 @@ describe("teacher controls from permissions", () => {
           auth: true,
           body: { student_ids: ["u-chidi"] },
         })
+      );
+    });
+
+    it("takes a class member who doesn't take it out, and adds them back", async () => {
+      granted = ["manage_subject_students"];
+      http.del.mockResolvedValue({ success: true, data: [CHIDI], opted_out: [ADA] });
+      render(<ClassManagement />);
+      await openClass("JSS1A");
+      pickSubject("Mathematics");
+      fireEvent.click(screen.getByRole("button", { name: /Manage students in/ }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Students in Mathematics (JSS1A)" });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Remove Ada Obi from Mathematics" }));
+      await waitFor(() =>
+        expect(http.del).toHaveBeenCalledWith("/api/teacher/subjects/m1/students/", {
+          auth: true,
+          body: { student_ids: ["u-ada"] },
+        })
+      );
+      const notTaking = await within(dialog).findByRole("list", { name: "Not taking Mathematics (1 student)" });
+      fireEvent.click(within(notTaking).getByRole("button", { name: "Add Ada Obi back to Mathematics" }));
+      await waitFor(() =>
+        expect(http.post).toHaveBeenCalledWith("/api/teacher/subjects/m1/students/", { student_ids: ["u-ada"] }, { auth: true })
       );
     });
   });

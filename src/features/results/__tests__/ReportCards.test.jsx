@@ -63,6 +63,34 @@ describe("ReportCards", () => {
     expect(screen.getByRole("button", { name: /Download PDF/ })).toBeTruthy();
   });
 
+  it("shows the class teacher's and principal's comments", async () => {
+    http.get.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...REPORT,
+          class_teacher_comment: "A hardworking pupil.",
+          class_teacher_name: "Musa Bello",
+          principal_comment: "Promoted on merit.",
+          principal_name: "Grace Eze",
+        },
+      ],
+    });
+    render(<ReportCards />);
+    expect(await screen.findByText("A hardworking pupil.")).toBeTruthy();
+    expect(screen.getByText("Class teacher's comment")).toBeTruthy();
+    expect(screen.getByText("Musa Bello")).toBeTruthy();
+    expect(screen.getByText("Principal's comment")).toBeTruthy();
+    expect(screen.getByText("Promoted on merit.")).toBeTruthy();
+  });
+
+  it("leaves the comments out when there are none", async () => {
+    http.get.mockResolvedValue({ success: true, data: [{ ...REPORT, class_teacher_comment: "", principal_comment: "" }] });
+    render(<ReportCards />);
+    await screen.findByText("First Term, 2026/2027");
+    expect(screen.queryByText("Class teacher's comment")).toBeNull();
+  });
+
   it("loads a parent's child by id and handles none published", async () => {
     http.get.mockResolvedValue({ success: true, data: [] });
     render(<ReportCards childId="child-9" emptyText="Nothing yet for this child." />);

@@ -5,6 +5,7 @@ import { resultsApi } from "@/api/resultsApi";
 import { FormSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import ScoreSheet from "./ScoreSheet";
 import ComponentsEditor from "./ComponentsEditor";
+import ReportCardComments from "./ReportCardComments";
 import { teacherSubjectLabel } from "@/hooks/teacher/teacherSubjects";
 import {
   TERMS,
@@ -28,11 +29,43 @@ const SOURCE_LABEL = {
   default: "Platform default (CA 40 + Exam 60)",
 };
 
+const TABS = [
+  { id: "scores", label: "Scores" },
+  { id: "comments", label: "Report card comments" },
+];
+
 /**
  * Teachers (and school admins) record term results: pick a subject and term,
- * type or upload scores, then publish them to students and parents.
+ * type or upload scores, then publish them to students and parents. The
+ * comments tab is where the class teacher and principal comment on each
+ * student's report card.
  */
 export default function TeacherResults({ forSchoolAdmin = false }) {
+  const [tab, setTab] = useState("scores");
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Results" className="flex gap-1 rounded-lg bg-gray-100 p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 rounded-md px-3 py-2 text-sm font-medium sm:flex-none ${
+              tab === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "scores" ? <ScoresPanel forSchoolAdmin={forSchoolAdmin} /> : <ReportCardComments />}
+    </div>
+  );
+}
+
+function ScoresPanel({ forSchoolAdmin }) {
   const [subjects, setSubjects] = useState([]);
   const [subjectId, setSubjectId] = useState("");
   const [period, setPeriod] = useState({ session: currentSession(), term: "first" });
@@ -197,6 +230,19 @@ export default function TeacherResults({ forSchoolAdmin = false }) {
     }
   };
 
+  const deleteResult = async (student) => {
+    setBusy(true);
+    try {
+      await resultsApi.deleteResult(student.result.id);
+      await loadSheet();
+      say("success", `Deleted ${student.student_name}'s result. It is no longer on their report card.`);
+    } catch (err) {
+      say("error", "Could not delete the result.", apiErrorDetails(err).messages);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveComponents = async (reset = false) => {
     setBusy(true);
     try {
@@ -355,14 +401,23 @@ export default function TeacherResults({ forSchoolAdmin = false }) {
       {sheet ? (
         <>
           <p className="text-sm text-gray-600">
-            {sheet.students.length} student(s) · {published} published. Blank boxes are fine until you publish.
+            {sheet.students.filter((s) => s.takes_subject !== false).length} student(s) · {published} published. Blank boxes are fine until you publish.
           </p>
           {published > 0 && hidden > 0 && (
             <p role="note" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               {hidden === 1 ? "1 result is" : `${hidden} results are`} hidden from students and parents until you publish again.
             </p>
           )}
-          <ScoreSheet sheet={sheet} drafts={drafts} onEdit={edit} rowErrors={rowErrors} bands={bands} disabled={busy} republish={republish} />
+          <ScoreSheet
+            sheet={sheet}
+            drafts={drafts}
+            onEdit={edit}
+            rowErrors={rowErrors}
+            bands={bands}
+            disabled={busy}
+            republish={republish}
+            onDeleteResult={deleteResult}
+          />
         </>
       ) : (
         busy && <TableSkeleton rows={6} columns={5} label="Loading scores" />

@@ -3,6 +3,7 @@ import { Search, X } from "lucide-react";
 import { http } from "@/api/baseClient";
 import { schoolSubjectsApi } from "@/api/schoolAdminApi";
 import { apiErrorDetails } from "@/lib/apiHelpers";
+import ClassMembersSection from "@/components/subjects/ClassMembersSection";
 
 const SEARCH_DELAY_MS = 250;
 
@@ -28,11 +29,14 @@ const errorText = (err) => apiErrorDetails(err).messages.map((m) => m.replace(/^
  * Enrol the school's students in a subject directly: everyone taking a
  * subject without a class, or extra students from other classes joining a
  * class subject (e.g. a JSS2 pupil in JSS1A Mathematics). A class subject's
- * own students come from its class and are managed there. Students are sent
- * by user id. ``onChanged(count)`` fires after each change with the total.
+ * own students come from its class; any who don't take it can be removed
+ * from it (e.g. CRK for pupils who take IRK) and added back. Students are
+ * sent by user id. ``onChanged(count)`` fires after each change with the
+ * total.
  */
 export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
   const [enrolled, setEnrolled] = useState([]);
+  const [optedOut, setOptedOut] = useState([]);
   const [loadingRoster, setLoadingRoster] = useState(true);
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
@@ -46,7 +50,11 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
     let live = true;
     schoolSubjectsApi
       .students(subject.id)
-      .then((data) => live && setEnrolled(data?.students || []))
+      .then((data) => {
+        if (!live) return;
+        setEnrolled(data?.students || []);
+        setOptedOut(data?.opted_out || []);
+      })
       .catch((err) => live && setError(errorText(err)))
       .finally(() => live && setLoadingRoster(false));
     return () => {
@@ -81,6 +89,7 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
       const data = await call();
       const students = data?.students || [];
       setEnrolled(students);
+      setOptedOut(data?.opted_out || []);
       onChanged?.(data?.count ?? students.length);
     } catch (err) {
       setError(errorText(err));
@@ -91,10 +100,14 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
 
   const enrolledIds = new Set(enrolled.map((student) => String(student.id)));
   const classIds = new Set(enrolled.filter(fromClass).map((student) => String(student.id)));
+  const optedOutIds = new Set(optedOut.map((student) => String(student.id)));
   const extras = enrolled.filter((student) => !fromClass(student));
   const summary = classed
-    ? `${plural(enrolled.length)}: ${classIds.size} from ${className}, ${extras.length} extra`
+    ? `${plural(enrolled.length)}: ${classIds.size} from ${className}, ${extras.length} extra` +
+      (optedOut.length ? `; ${optedOut.length} not taking it` : "")
     : countLabel(enrolled.length);
+  const enrol = (student) => apply(student.id, () => schoolSubjectsApi.enroll(subject.id, [student.id]));
+  const unenrol = (student) => apply(student.id, () => schoolSubjectsApi.unenroll(subject.id, student.id));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -118,14 +131,22 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
 
         <div className="grid flex-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
           <section aria-labelledby="enrolled-heading">
+            {classed && (
+              <ClassMembersSection
+                subjectName={subject.name}
+                className={className}
+                members={enrolled.filter(fromClass)}
+                optedOut={optedOut}
+                nameOf={nameOf}
+                busyId={busyId}
+                loading={loadingRoster}
+                onRemove={unenrol}
+                onRestore={enrol}
+              />
+            )}
             <h4 id="enrolled-heading" className="mb-2 font-semibold text-gray-800">
               {classed ? "Extra students" : "Enrolled"}
             </h4>
-            {classed && !loadingRoster && (
-              <p className="mb-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
-                From {className}: {plural(classIds.size)} (manage them in the class)
-              </p>
-            )}
             <ul aria-label={classed ? "Extra students" : "Enrolled students"} className="divide-y rounded-lg border">
               {extras.map((student) => (
                 <li key={student.id} className="flex items-center justify-between gap-2 p-3">
@@ -135,7 +156,7 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => apply(student.id, () => schoolSubjectsApi.unenroll(subject.id, student.id))}
+                    onClick={() => unenrol(student)}
                     disabled={busyId === student.id}
                     aria-label={`Remove ${nameOf(student)}`}
                     className="rounded-lg border px-3 py-1 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
@@ -170,6 +191,7 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
             <ul aria-label="School students" aria-busy={searching} className="divide-y rounded-lg border">
               {results.map((student) => {
                 const inClass = classIds.has(String(student.id));
+                const returning = optedOutIds.has(String(student.id));
                 const taken = inClass || enrolledIds.has(String(student.id));
                 return (
                   <li key={student.id} className="flex items-center justify-between gap-2 p-3">
@@ -179,12 +201,12 @@ export default function SubjectEnrolmentModal({ subject, onClose, onChanged }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => apply(student.id, () => schoolSubjectsApi.enroll(subject.id, [student.id]))}
+                      onClick={() => enrol(student)}
                       disabled={taken || busyId === student.id}
                       aria-label={`Add ${nameOf(student)}`}
                       className="rounded-lg bg-indigo-600 px-3 py-1 text-sm text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {inClass ? "In class" : taken ? "Added" : "Add"}
+                      {inClass ? "In class" : taken ? "Added" : returning ? "Add back" : "Add"}
                     </button>
                   </li>
                 );

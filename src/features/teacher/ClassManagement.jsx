@@ -120,7 +120,8 @@ export default function ClassManagement() {
     && ledClasses.some((c) => String(c.id) === String(selectedClass.id));
 
   // A class subject the teacher teaches (from their own subjects list), with
-  // manage_subject_students: they may add students from other classes to it.
+  // manage_subject_students: they may manage who takes it (remove class
+  // members who do not take it, add students from other classes).
   const selectedSubject = subjectsApi.subjects.find((s) => String(s.id) === String(selectedSubjectId));
   const canAddExtrasToSelectedSubject = Boolean(selectedClass) && Boolean(selectedSubject)
     && can(TEACHER_PERMISSIONS.manageSubjectStudents);
@@ -221,8 +222,8 @@ export default function ClassManagement() {
                 <button onClick={() => openNewSubject(String(selectedClass.id))} aria-label={`Add subject to ${selectedClass.name || selectedClass.class_name}`} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50"><Plus size={15} className="mr-1 inline" /> Subject</button>
               )}
               {canAddExtrasToSelectedSubject && (
-                <button onClick={() => setExtraModal("subjectStudents")} aria-label={`Add students from other classes to ${selectedSubject.name}`} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
-                  <UserPlus size={15} className="mr-1 inline" /> Add students from other classes
+                <button onClick={() => setExtraModal("subjectStudents")} aria-label={`Manage students in ${selectedSubject.name}`} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
+                  <UserPlus size={15} className="mr-1 inline" /> Manage students
                 </button>
               )}
               <button onClick={() => setActiveModal("topic")} disabled={!selectedSubjectId} className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"><Plus size={15} className="mr-1 inline" /> Topic</button>
@@ -287,6 +288,7 @@ export default function ClassManagement() {
         <TeacherStudentsModal
           title={`Students in ${selectedSubject.name} (${selectedSubject.class_name || selectedClassName})`}
           fromClass={selectedSubject.class_name || selectedClassName}
+          subjectName={selectedSubject.name}
           load={() => getTeacherSubjectStudents(selectedSubject.id)}
           add={(ids) => enrolTeacherSubjectStudents(selectedSubject.id, ids)}
           remove={(ids) => unenrolTeacherSubjectStudents(selectedSubject.id, ids)}
