@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ClipboardList, Eye, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import ActionsMenu from "@/components/ui/ActionsMenu";
+import useElementWidth from "@/hooks/useElementWidth";
 import SchoolDataTable from "@/components/school-admin/SchoolDataTable";
 import useSchoolExamsData, { describeApiError } from "@/hooks/organization/useSchoolExamsData";
 import DeleteConfirmModal from "../components/DeleteConfirmModal";
@@ -41,6 +42,26 @@ const toLocalInput = (value) => {
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : null);
 
+// Below this width (of the list's own box) exams show as cards, not a table.
+const TABLE_MIN_WIDTH = 760;
+
+const dayOf = (date) => date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const timeOf = (date) => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** The schedule on two short lines: ["Thu, 10 Dec 2026", "9:00 AM – 10:00 AM"]. */
+const scheduleLines = (start, end) => {
+  if (!start) return ["Not scheduled"];
+  const from = new Date(start);
+  if (!end) return [dayOf(from), `From ${timeOf(from)}`];
+  const to = new Date(end);
+  if (from.toDateString() === to.toDateString()) return [dayOf(from), `${timeOf(from)} – ${timeOf(to)}`];
+  return [`${dayOf(from)}, ${timeOf(from)} –`, `${dayOf(to)}, ${timeOf(to)}`];
+};
+
+const StatusBadge = ({ value }) => (
+  <span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium capitalize ${STATUS_STYLES[value] || STATUS_STYLES.draft}`}>{value || "draft"}</span>
+);
+
 const OrganizationExams = () => {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
@@ -57,6 +78,7 @@ const OrganizationExams = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [resultsExam, setResultsExam] = useState(null);
   const [results, setResults] = useState({ loading: false, error: "", items: [] });
+  const [listRef, listWidth] = useElementWidth();
 
   // Subject options: admin subjects endpoint, plus subjects already used by listed exams.
   const subjectOptions = useMemo(() => {
@@ -163,40 +185,53 @@ const OrganizationExams = () => {
   const rows = useMemo(() => examsApi.exams.map((exam) => ({
     ...exam,
     displaySubject: [exam.subject_name, exam.class_name].filter(Boolean).join(" · ") || "—",
-    displaySchedule: exam.start_time
-      ? `${formatDate(exam.start_time)}${exam.end_time ? ` – ${formatDate(exam.end_time)}` : ""}`
-      : "Not scheduled",
+    scheduleLines: scheduleLines(exam.start_time, exam.end_time),
     displayDuration: exam.duration_minutes != null ? `${exam.duration_minutes} min` : "—",
     displayAttempts: exam.attempt_count ?? 0
   })), [examsApi.exams]);
 
+  const actionsFor = (exam) => (
+    <ActionsMenu
+      label={`Actions for ${exam.title}`}
+      items={[
+        { id: "results", label: "View results", icon: Eye, onSelect: () => openResults(exam) },
+        { id: "edit", label: "Edit", icon: Pencil, onSelect: () => openForm(exam) },
+        { id: "delete", label: "Delete", icon: Trash2, danger: true, separatorBefore: true, hidden: exam.status === "archived", onSelect: () => setDeleteTarget(exam) }
+      ]}
+    />
+  );
+
+  // Title and subject share a column, and the schedule takes two short lines
+  // with the duration, so the table fits beside the sidebar.
   const columns = [
-    { key: "title", label: "Title" },
-    { key: "displaySubject", label: "Subject / Class" },
     {
-      key: "status",
-      label: "Status",
-      render: (value) => (
-        <span className={`rounded-full px-2 py-1 text-xs font-medium capitalize ${STATUS_STYLES[value] || STATUS_STYLES.draft}`}>{value || "draft"}</span>
+      key: "title",
+      label: "Exam",
+      render: (_, exam) => (
+        <div className="min-w-[11rem] max-w-xs whitespace-normal">
+          <p className="font-medium text-gray-900">{exam.title}</p>
+          <p className="text-xs text-gray-500">{exam.displaySubject}</p>
+        </div>
       )
     },
-    { key: "displayDuration", label: "Duration" },
-    { key: "displaySchedule", label: "Schedule" },
+    { key: "status", label: "Status", render: (value) => <StatusBadge value={value} /> },
+    {
+      key: "start_time",
+      label: "Schedule",
+      render: (_, exam) => (
+        <div className="text-gray-700">
+          <p>{exam.scheduleLines[0]}</p>
+          <p className="text-xs text-gray-500">{[exam.scheduleLines[1], exam.displayDuration !== "—" && exam.displayDuration].filter(Boolean).join(" · ")}</p>
+        </div>
+      )
+    },
     { key: "displayAttempts", label: "Attempts", align: "center" },
     {
       key: "id",
-      label: "Actions",
+      label: <span className="sr-only">Actions</span>,
       sortable: false,
-      render: (_, exam) => (
-        <ActionsMenu
-          label={`Actions for ${exam.title}`}
-          items={[
-            { id: "results", label: "View results", icon: Eye, onSelect: () => openResults(exam) },
-            { id: "edit", label: "Edit", icon: Pencil, onSelect: () => openForm(exam) },
-            { id: "delete", label: "Delete", icon: Trash2, danger: true, separatorBefore: true, hidden: exam.status === "archived", onSelect: () => setDeleteTarget(exam) }
-          ]}
-        />
-      )
+      align: "right",
+      render: (_, exam) => actionsFor(exam)
     }
   ];
 
@@ -341,13 +376,36 @@ const OrganizationExams = () => {
           <p className="text-sm">{search || status ? "Try a different search or status filter." : "Create the first exam for your school."}</p>
         </div>
       ) : (
-        <SchoolDataTable
-          data={rows}
-          loading={examsApi.loading}
-          error={examsApi.error ? describeApiError(examsApi.error) : null}
-          columns={columns}
-          showPagination={false}
-        />
+        <div ref={listRef}>
+          {listWidth !== null && listWidth < TABLE_MIN_WIDTH && !examsApi.loading && !examsApi.error ? (
+            <ul aria-label="Exams" className="divide-y rounded-lg border">
+              {rows.map((exam) => (
+                <li key={exam.id} className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-900">{exam.title}</p>
+                      <p className="text-sm text-gray-500">{exam.displaySubject}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <StatusBadge value={exam.status} />
+                      {actionsFor(exam)}
+                    </div>
+                  </div>
+                  <p className="text-sm text-gray-700">{exam.scheduleLines.join(" · ")}</p>
+                  <p className="text-xs text-gray-500">{exam.displayDuration} · {exam.displayAttempts} attempt{exam.displayAttempts === 1 ? "" : "s"}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <SchoolDataTable
+              data={rows}
+              loading={examsApi.loading}
+              error={examsApi.error ? describeApiError(examsApi.error) : null}
+              columns={columns}
+              showPagination={false}
+            />
+          )}
+        </div>
       )}
 
       {!examsApi.loading && !examsApi.error && rows.length > 0 && (

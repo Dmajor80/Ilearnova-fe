@@ -156,6 +156,48 @@ describe("Admin exam form: questions from the bank", () => {
     expect(await screen.findByRole("form", { name: "Edit exam" })).toBeTruthy();
   });
 
+  describe("fitting the exams list to the space it has", () => {
+    const exam = {
+      id: "e1", title: "Maths test", subject: "ma", subject_name: "Mathematics", class_name: "JSS1A", status: "published",
+      attempt_count: 0, duration_minutes: 60, start_time: "2026-12-10T09:00:00", end_time: "2026-12-10T10:00:00",
+    };
+    let boxWidth;
+    beforeEach(() => {
+      http.get.mockImplementation((url) => {
+        if (url === "/api/admin/school/exams/") return Promise.resolve({ success: true, data: { exams: [exam], pagination: null } });
+        return Promise.resolve({ success: true, data: [MATHS] });
+      });
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(callback) { this.callback = callback; }
+        observe() { this.callback([{ contentRect: { width: boxWidth } }]); }
+        disconnect() {}
+      });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("shows a compact table when there is room: exam with its subject, a two-line schedule, a ⋯ menu", async () => {
+      boxWidth = 950;
+      render(<MemoryRouter><OrganizationExams /></MemoryRouter>);
+      await screen.findByText("Maths test");
+      expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Exam", "Status", "Schedule", "Attempts", "Actions"]);
+      const cells = screen.getAllByRole("cell");
+      expect(cells[0].textContent).toBe("Maths testMathematics · JSS1A");
+      expect(cells[2].textContent).toMatch(/2026.*60 min$/);
+      expect(screen.getByRole("button", { name: "Actions for Maths test" })).toBeTruthy();
+    });
+
+    it("shows each exam as a card when the box is narrow", async () => {
+      boxWidth = 600;
+      render(<MemoryRouter><OrganizationExams /></MemoryRouter>);
+      const cards = await screen.findByRole("list", { name: "Exams" });
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(within(cards).getByText("Maths test")).toBeTruthy();
+      expect(within(cards).getByText("60 min · 0 attempts")).toBeTruthy();
+      fireEvent.click(within(cards).getByRole("button", { name: "Actions for Maths test" }));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["View results", "Edit", "Delete"]);
+    });
+  });
+
   it("says when the subject has no bank questions and links to the question bank", async () => {
     const form = await openCreate();
     fireEvent.change(within(form).getByLabelText("Subject"), { target: { value: "fr" } });
