@@ -10,7 +10,15 @@ vi.mock("../Timetable", () => ({ default: () => <p>Timetable page</p> }));
 vi.mock("../Assignments", () => ({ default: () => <p>Assignments page</p> }));
 vi.mock("../Resources", () => ({ default: () => <p>Resources page</p> }));
 vi.mock("../Examinations", () => ({ default: () => <p>Examinations page</p> }));
-vi.mock("../../cbt/TeacherCbt", () => ({ default: () => <p>CBT page</p> }));
+vi.mock("../../cbt/TeacherCbt", () => ({
+  default: ({ onOpenQuestionBank }) => (
+    <div>
+      <p>CBT page</p>
+      <button type="button" onClick={onOpenQuestionBank}>Go to the bank</button>
+    </div>
+  ),
+}));
+vi.mock("@/features/questionBank/QuestionBank", () => ({ default: ({ role }) => <p>Question bank page ({role})</p> }));
 vi.mock("@/features/results/TeacherResults", () => ({ default: () => <p>Results page</p> }));
 vi.mock("../TeacherAnalytics", () => ({ default: () => <p>Analytics page</p> }));
 vi.mock("../Messages", () => ({ default: () => <p>Announcements page</p> }));
@@ -51,5 +59,18 @@ describe("TeacherDashboard navigation", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Exams" })).getByRole("button", { name: "CBT exams" }));
     expect(screen.getByText("CBT page")).toBeTruthy();
     expect(within(sidebar).getByRole("button", { name: "Exams" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows the question bank as a tab of Exams, reachable from the CBT form", () => {
+    show();
+    const sidebar = screen.getByRole("navigation", { name: "Teacher dashboard" });
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Exams" }));
+    const tabs = screen.getByRole("navigation", { name: "Exams" });
+    fireEvent.click(within(tabs).getByRole("button", { name: "Question bank" }));
+    expect(screen.getByText("Question bank page (teacher)")).toBeTruthy();
+
+    fireEvent.click(within(tabs).getByRole("button", { name: "CBT exams" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to the bank" }));
+    expect(screen.getByText("Question bank page (teacher)")).toBeTruthy();
   });
 });

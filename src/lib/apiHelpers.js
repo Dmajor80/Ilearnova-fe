@@ -1,5 +1,11 @@
 /** Small helpers for talking to the ilearnova-be API. */
 
+/** An API field name as a plain label: "question_text" -> "Question text". */
+const fieldLabel = (field) => {
+  const text = String(field).replace(/_/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : String(field);
+};
+
 /**
  * Pull readable messages out of an API error. The backend sends
  * `{ field_errors: { field: [msgs] }, non_field_errors: [...] }`; for score
@@ -19,10 +25,10 @@ export function apiErrorDetails(error) {
     const flat = list.flatMap((v) => (Array.isArray(v) ? v : [v])).map(String);
     if (field === "incomplete") {
       messages.push(`Missing scores: ${flat.join(", ")}`);
-    } else if (["detail", "file", "results", "components", "grade_bands"].includes(field)) {
+    } else if (["detail", "file", "results", "components", "grade_bands", "status"].includes(field)) {
       messages.push(...flat);
     } else {
-      messages.push(...flat.map((m) => `${field}: ${m}`));
+      messages.push(...flat.map((m) => `${fieldLabel(field)}: ${m}`));
     }
   }
   messages.push(...(data.non_field_errors || []).map(String));

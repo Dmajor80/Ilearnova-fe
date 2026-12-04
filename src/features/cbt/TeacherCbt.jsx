@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, FileUp, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTeacherCbt, useTeacherSubjects } from "@/hooks/teacher";
 import { teacherSubjectLabel } from "@/hooks/teacher/teacherSubjects";
+import { teacherQuestionBankApi } from "@/api/questionBankApi";
+import { errorText } from "@/features/questionBank/questionBankUtils";
+import QuestionBankPicker from "@/features/questionBank/QuestionBankPicker";
 
 const initialExamForm = {
   title: "",
@@ -54,7 +57,8 @@ const unwrapList = (response, keys) => {
 
 const pageButtonClass = "inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm disabled:opacity-40";
 
-export default function TeacherCbt() {
+/** onOpenQuestionBank: go to the teacher's Question bank tab (from the dashboard). */
+export default function TeacherCbt({ onOpenQuestionBank } = {}) {
   const cbtApi = useTeacherCbt();
   const subjectsApi = useTeacherSubjects();
   const { subjects } = subjectsApi;
@@ -72,6 +76,9 @@ export default function TeacherCbt() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingExamId, setEditingExamId] = useState("");
   const [gradingDraft, setGradingDraft] = useState({});
+  // Bank questions picked for the exam form, sent as question_ids.
+  const [bankQuestionIds, setBankQuestionIds] = useState([]);
+  const [attachedQuestions, setAttachedQuestions] = useState([]);
 
   const selectedExam = cbtApi.selectedExam?.id === selectedExamId
     ? cbtApi.selectedExam
@@ -121,6 +128,8 @@ export default function TeacherCbt() {
       const details = await cbtApi.fetchExam(exam.id);
       const source = details || exam;
       setEditingExamId(exam.id);
+      setBankQuestionIds([]);
+      setAttachedQuestions(Array.isArray(source.questions) ? source.questions : []);
       setExamForm({
         ...initialExamForm,
         subject: source.subject || exam.subject || "",
@@ -193,6 +202,7 @@ export default function TeacherCbt() {
     };
     if (examForm.start_time) payload.start_time = new Date(examForm.start_time).toISOString();
     if (examForm.end_time) payload.end_time = new Date(examForm.end_time).toISOString();
+    if (bankQuestionIds.length) payload.question_ids = bankQuestionIds;
 
     try {
       const savedExam = await cbtApi.saveExam(payload, editingExamId || undefined, {
@@ -202,6 +212,8 @@ export default function TeacherCbt() {
       });
       setShowCreateForm(false);
       setEditingExamId("");
+      setBankQuestionIds([]);
+      setAttachedQuestions([]);
       setExamForm((current) => ({
         ...initialExamForm,
         subject: current.subject
@@ -216,7 +228,8 @@ export default function TeacherCbt() {
       }
       setNotice(editingExamId ? "CBT exam updated." : "CBT exam saved.");
     } catch (error) {
-      setErrorMessage(error.message || "Unable to save CBT exam.");
+      // The server's own reason (e.g. a published exam with no questions).
+      setErrorMessage(errorText(error) || "Unable to save CBT exam.");
     }
   };
 
@@ -340,6 +353,8 @@ export default function TeacherCbt() {
           } else {
             setShowCreateForm(true);
           }
+          setBankQuestionIds([]);
+          setAttachedQuestions([]);
           setErrorMessage("");
         }} className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 font-semibold text-indigo-700 hover:bg-indigo-50">
           <Plus size={17} /> {showCreateForm ? "Close form" : "Create exam"}
@@ -364,7 +379,7 @@ export default function TeacherCbt() {
               <input required maxLength={200} value={examForm.title} onChange={(event) => setExamForm({ ...examForm, title: event.target.value })} className="mt-1 w-full rounded-lg border p-3" />
             </label>
             <label className="text-sm font-medium">Subject
-              <select required value={examForm.subject} onChange={(event) => setExamForm({ ...examForm, subject: event.target.value })} className="mt-1 w-full rounded-lg border p-3">
+              <select required value={examForm.subject} onChange={(event) => { setExamForm({ ...examForm, subject: event.target.value }); setBankQuestionIds([]); }} className="mt-1 w-full rounded-lg border p-3">
                 <option value="">Choose a subject</option>
                 {subjects.map((subject) => <option key={subject.id} value={subject.id}>{teacherSubjectLabel(subject)}</option>)}
               </select>
@@ -409,6 +424,17 @@ export default function TeacherCbt() {
               </label>
             ))}
           </div>
+          <QuestionBankPicker
+            api={teacherQuestionBankApi}
+            subjectId={examForm.subject}
+            selectedIds={bankQuestionIds}
+            onChange={setBankQuestionIds}
+            attachedQuestions={attachedQuestions}
+            bankLink={onOpenQuestionBank ? (
+              <button type="button" onClick={onOpenQuestionBank} className="font-medium text-blue-700 underline">Open the question bank</button>
+            ) : null}
+          />
+          <p className="text-xs text-gray-500">A published exam needs at least one question: pick some from the bank above, or add them one at a time after saving (Manage).</p>
           <button type="submit" disabled={cbtApi.mutating || subjectsApi.loading} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
             {cbtApi.mutating ? "Saving..." : editingExamId ? "Save changes" : "Save exam"}
           </button>
@@ -521,7 +547,7 @@ export default function TeacherCbt() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-medium">{question.order != null ? `${question.order + 1}. ` : ""}{question.question_text || "Question"}</p>
-                          <p className="mt-1 text-xs capitalize text-gray-500">{question.question_type || "Question"} · {question.marks ?? 1} mark(s)</p>
+                          <p className="mt-1 text-xs capitalize text-gray-500">{question.question_type || "Question"} · {question.marks ?? 1} mark(s){question.source_question ? " · from the question bank" : ""}</p>
                         </div>
                       </div>
                       {Array.isArray(question.options) && <ul className="mt-2 space-y-1 text-sm text-gray-600">

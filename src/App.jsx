@@ -49,6 +49,7 @@ import OrganizationTeachers from "@/features/organization/pages/OrganizationTeac
 import OrganizationClasses from "@/features/organization/pages/OrganizationClasses";
 import OrganizationMaterials from "@/features/organization/pages/OrganizationMaterials";
 import OrganizationExams from "@/features/organization/pages/OrganizationExams";
+import QuestionBank from "@/features/questionBank/QuestionBank";
 import OrganizationAnalytics from "@/features/organization/pages/OrganizationAnalytics";
 import OrganizationReports from "@/features/organization/pages/OrganizationReports";
 import OrganizationAlerts from "@/features/organization/pages/OrganizationAlerts";
@@ -219,6 +220,7 @@ const AppContent = () => {
         <Route path="classes" element={<OrganizationClasses />} />
         <Route path="materials" element={<OrganizationMaterials />} />
         <Route path="exams" element={<OrganizationExams />} />
+        <Route path="question-bank" element={<QuestionBank role="admin" />} />
         <Route path="results" element={<TeacherResults forSchoolAdmin />} />
         <Route path="grading" element={<GradingPolicyPage />} />
         <Route path="billing" element={<BillingPage />} />

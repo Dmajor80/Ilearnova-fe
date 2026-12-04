@@ -25,6 +25,7 @@ import Resources from "./Resources";
 import TeacherDashboardOverview from "./TeacherDashboardOverview";
 import Timetable from "./Timetable";
 import TeacherCbt from "../cbt/TeacherCbt";
+import QuestionBank from "@/features/questionBank/QuestionBank";
 import TeacherAnalytics from "./TeacherAnalytics";
 import DirectMessages from "@/features/communication/DirectMessages";
 import SectionTabs from "@/components/navigation/SectionTabs";
@@ -60,6 +61,7 @@ const TEACHER_GROUPS = [
     tabs: [
       { id: "examinations", label: "Examinations" },
       { id: "cbt", label: "CBT exams" },
+      { id: "question-bank", label: "Question bank" },
     ],
   },
   {
@@ -116,7 +118,9 @@ export default function TeacherDashboard() {
       case "examinations":
         return <Examinations />;
       case "cbt":
-        return <TeacherCbt />;
+        return <TeacherCbt onOpenQuestionBank={() => setActiveTab("question-bank")} />;
+      case "question-bank":
+        return <QuestionBank role="teacher" />;
       case "resources":
         return <Resources />;
       case "timetable":
