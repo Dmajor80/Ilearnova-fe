@@ -28,6 +28,7 @@ export const ADMIN_GROUPS = [
     icon: Award,
     tabs: [
       { id: "exams", label: "Exams" },
+      { id: "question-bank", label: "Question bank" },
       { id: "results", label: "Results" },
       { id: "grading", label: "Grading" },
     ],

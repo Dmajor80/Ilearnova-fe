@@ -1,9 +1,16 @@
-import React, { useMemo, useState } from "react";
-import { ClipboardList, Eye, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, ClipboardList, Eye, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import ActionsMenu from "@/components/ui/ActionsMenu";
 import SchoolDataTable from "@/components/school-admin/SchoolDataTable";
 import useSchoolExamsData, { describeApiError } from "@/hooks/organization/useSchoolExamsData";
 import DeleteConfirmModal from "../components/DeleteConfirmModal";
 import { TableSkeleton } from "@/components/ui/Skeleton";
+import { adminQuestionBankApi } from "@/api/questionBankApi";
+import { getSchoolExam } from "@/api/schoolAdminApi";
+import QuestionBankPicker from "@/features/questionBank/QuestionBankPicker";
+
+const QUESTION_BANK_PATH = "/organization-dashboard/question-bank";
 
 const STATUS_STYLES = {
   published: "bg-green-100 text-green-800",
@@ -44,6 +51,9 @@ const OrganizationExams = () => {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
+  const [questionIds, setQuestionIds] = useState([]);
+  const [attachedQuestions, setAttachedQuestions] = useState([]);
+  const openExamId = useRef(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [resultsExam, setResultsExam] = useState(null);
   const [results, setResults] = useState({ loading: false, error: "", items: [] });
@@ -69,6 +79,18 @@ const OrganizationExams = () => {
   const openForm = (exam = null) => {
     setEditingExam(exam);
     setFormError("");
+    setQuestionIds([]);
+    setAttachedQuestions(Array.isArray(exam?.questions) ? exam.questions : []);
+    openExamId.current = exam?.id ?? null;
+    if (exam?.id) {
+      // The list may leave questions out; the exam's own record has them.
+      getSchoolExam(exam.id)
+        .then((payload) => {
+          const detail = payload?.data ?? payload;
+          if (openExamId.current === exam.id && Array.isArray(detail?.questions)) setAttachedQuestions(detail.questions);
+        })
+        .catch(() => {});
+    }
     setForm(exam ? {
       ...emptyForm,
       title: exam.title || "",
@@ -85,6 +107,11 @@ const OrganizationExams = () => {
   };
 
   const updateField = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+  // Bank questions belong to one subject; a new subject starts a new pick.
+  const changeSubject = (event) => {
+    updateField("subject")(event);
+    setQuestionIds([]);
+  };
 
   const saveExam = async (event) => {
     event.preventDefault();
@@ -100,6 +127,8 @@ const OrganizationExams = () => {
     };
     // Archived exams can't be re-statused via PATCH; leave status untouched for them.
     if (editingExam?.status !== "archived") payload.status = form.status;
+    // Bank questions to copy into the exam; they count towards publishing.
+    if (questionIds.length) payload.question_ids = questionIds;
     const body = locked
       ? Object.fromEntries(LOCKED_EDITABLE.map((key) => [key, payload[key]]))
       : payload;
@@ -159,16 +188,107 @@ const OrganizationExams = () => {
       label: "Actions",
       sortable: false,
       render: (_, exam) => (
-        <div className="flex gap-1">
-          <button type="button" onClick={() => openResults(exam)} aria-label={`View results for ${exam.title}`} className="rounded-lg border p-2 text-gray-700 hover:bg-gray-50"><Eye className="h-4 w-4" /></button>
-          <button type="button" onClick={() => openForm(exam)} aria-label={`Edit ${exam.title}`} className="rounded-lg border p-2 text-gray-700 hover:bg-gray-50"><Pencil className="h-4 w-4" /></button>
-          {exam.status !== "archived" && (
-            <button type="button" onClick={() => setDeleteTarget(exam)} aria-label={`Delete ${exam.title}`} className="rounded-lg border p-2 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
-          )}
-        </div>
+        <ActionsMenu
+          label={`Actions for ${exam.title}`}
+          items={[
+            { id: "results", label: "View results", icon: Eye, onSelect: () => openResults(exam) },
+            { id: "edit", label: "Edit", icon: Pencil, onSelect: () => openForm(exam) },
+            { id: "delete", label: "Delete", icon: Trash2, danger: true, separatorBefore: true, hidden: exam.status === "archived", onSelect: () => setDeleteTarget(exam) }
+          ]}
+        />
       )
     }
   ];
+
+  if (showForm) {
+    const heading = editingExam ? "Edit exam" : "Create exam";
+    return (
+      <div className="space-y-5 rounded-xl bg-white p-3 shadow-sm sm:p-4 md:p-6">
+        <form onSubmit={saveExam} aria-label={heading} className="space-y-5">
+          <div className="flex items-center gap-3 border-b pb-4">
+            <button type="button" onClick={() => setShowForm(false)} aria-label="Back to exams" title="Back to exams" className="rounded-lg border p-2 text-gray-700 hover:bg-gray-50">
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <div>
+              <h3 className="text-lg font-bold text-gray-800 sm:text-2xl">{heading}</h3>
+              <p className="text-sm text-gray-600">{editingExam ? editingExam.title : "Set the exam up, then pick its questions from the subject's bank."}</p>
+            </div>
+          </div>
+          {locked && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Students have attempted this exam, so only the title, description, instructions and end time can change.</p>
+          )}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-4">
+              <label className="block text-sm font-medium">Title
+                <input required maxLength={200} value={form.title} onChange={updateField("title")} className="mt-1 w-full rounded-lg border p-3 font-normal" />
+              </label>
+              <label className="block text-sm font-medium">Subject
+                <select required disabled={locked} value={form.subject} onChange={changeSubject} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100">
+                  <option value="">Choose a subject</option>
+                  {subjectOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+                {!subjectOptions.length && (
+                  <span className="mt-1 block text-xs font-normal text-gray-500">No subjects available to choose from yet.</span>
+                )}
+              </label>
+              <label className="block text-sm font-medium">Description
+                <textarea value={form.description} onChange={updateField("description")} rows="2" className="mt-1 w-full rounded-lg border p-3 font-normal" />
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium">Start time
+                  <input required type="datetime-local" disabled={locked} value={form.start_time} onChange={updateField("start_time")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
+                </label>
+                <label className="text-sm font-medium">End time
+                  <input required type="datetime-local" value={form.end_time} onChange={updateField("end_time")} className="mt-1 w-full rounded-lg border p-3 font-normal" />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="text-sm font-medium">Duration (min)
+                  <input required type="number" min="1" disabled={locked} value={form.duration_minutes} onChange={updateField("duration_minutes")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
+                </label>
+                <label className="text-sm font-medium">Pass mark (%)
+                  <input type="number" min="0" max="100" disabled={locked} value={form.passing_percentage} onChange={updateField("passing_percentage")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
+                </label>
+                <label className="text-sm font-medium">Status
+                  <select disabled={locked || editingExam?.status === "archived"} value={form.status} onChange={updateField("status")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100">
+                    <option value="draft">Draft</option>
+                    <option value="published">Published</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block text-sm font-medium">Instructions
+                <textarea value={form.instructions} onChange={updateField("instructions")} rows="3" className="mt-1 w-full rounded-lg border p-3 font-normal" />
+              </label>
+            </div>
+            <div className="space-y-3">
+              {!locked && (
+                <QuestionBankPicker
+                  api={adminQuestionBankApi}
+                  subjectId={form.subject}
+                  selectedIds={questionIds}
+                  onChange={setQuestionIds}
+                  attachedQuestions={attachedQuestions}
+                  bankLink={<Link to={QUESTION_BANK_PATH} className="font-medium text-indigo-700 underline">Open the question bank</Link>}
+                />
+              )}
+              <p className="text-xs text-gray-500">
+                An exam needs at least one question before it can be published. Pick questions from the subject&apos;s bank, or add and upload them on the{" "}
+                <Link to={QUESTION_BANK_PATH} className="font-medium text-indigo-700 underline">Question bank</Link> page.
+                {editingExam && !attachedQuestions.length && editingExam.question_count != null && ` This exam has ${editingExam.question_count} question${editingExam.question_count === 1 ? "" : "s"}.`}
+              </p>
+            </div>
+          </div>
+          {formError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{formError}</p>}
+          <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowForm(false)} className="rounded-lg border px-5 py-3 font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button disabled={examsApi.mutating} className="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              {examsApi.mutating ? "Saving..." : "Save exam"}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 rounded-xl bg-white p-3 shadow-sm sm:p-4 md:p-6">
@@ -240,65 +360,6 @@ const OrganizationExams = () => {
         </div>
       )}
 
-      {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={saveExam} aria-label={editingExam ? "Edit exam" : "Create exam"} className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-semibold">{editingExam ? "Edit exam" : "Create exam"}</h3>
-              <button type="button" onClick={() => setShowForm(false)} className="text-gray-500">Close</button>
-            </div>
-            {locked && (
-              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Students have attempted this exam, so only the title, description, instructions and end time can change.</p>
-            )}
-            <label className="block text-sm font-medium">Title
-              <input required maxLength={200} value={form.title} onChange={updateField("title")} className="mt-1 w-full rounded-lg border p-3 font-normal" />
-            </label>
-            <label className="block text-sm font-medium">Subject
-              <select required disabled={locked} value={form.subject} onChange={updateField("subject")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100">
-                <option value="">Choose a subject</option>
-                {subjectOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </select>
-              {!subjectOptions.length && (
-                <span className="mt-1 block text-xs font-normal text-gray-500">No subjects available to choose from yet.</span>
-              )}
-            </label>
-            <label className="block text-sm font-medium">Description
-              <textarea value={form.description} onChange={updateField("description")} rows="2" className="mt-1 w-full rounded-lg border p-3 font-normal" />
-            </label>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-sm font-medium">Start time
-                <input required type="datetime-local" disabled={locked} value={form.start_time} onChange={updateField("start_time")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
-              </label>
-              <label className="text-sm font-medium">End time
-                <input required type="datetime-local" value={form.end_time} onChange={updateField("end_time")} className="mt-1 w-full rounded-lg border p-3 font-normal" />
-              </label>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="text-sm font-medium">Duration (min)
-                <input required type="number" min="1" disabled={locked} value={form.duration_minutes} onChange={updateField("duration_minutes")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
-              </label>
-              <label className="text-sm font-medium">Pass mark (%)
-                <input type="number" min="0" max="100" disabled={locked} value={form.passing_percentage} onChange={updateField("passing_percentage")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100" />
-              </label>
-              <label className="text-sm font-medium">Status
-                <select disabled={locked || editingExam?.status === "archived"} value={form.status} onChange={updateField("status")} className="mt-1 w-full rounded-lg border p-3 font-normal disabled:bg-gray-100">
-                  <option value="draft">Draft</option>
-                  <option value="published">Published</option>
-                </select>
-              </label>
-            </div>
-            <label className="block text-sm font-medium">Instructions
-              <textarea value={form.instructions} onChange={updateField("instructions")} rows="3" className="mt-1 w-full rounded-lg border p-3 font-normal" />
-            </label>
-            <p className="text-xs text-gray-500">Questions are authored by teachers; an exam needs at least one question before it can be published.</p>
-            {formError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{formError}</p>}
-            <button disabled={examsApi.mutating} className="w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
-              {examsApi.mutating ? "Saving..." : "Save exam"}
-            </button>
-          </form>
-        </div>
-      )}
-
       {resultsExam && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
           <section aria-label="Exam results" className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
@@ -307,7 +368,7 @@ const OrganizationExams = () => {
                 <h3 className="text-xl font-semibold">Exam results</h3>
                 <p className="text-sm text-gray-500">{resultsExam.title}</p>
               </div>
-              <button type="button" onClick={() => setResultsExam(null)} className="text-gray-500">Close</button>
+              <button type="button" onClick={() => setResultsExam(null)} aria-label="Close" title="Close" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800"><X className="h-5 w-5" /></button>
             </div>
             {results.loading && <TableSkeleton rows={4} columns={5} label="Loading results" />}
             {results.error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{results.error}</p>}
