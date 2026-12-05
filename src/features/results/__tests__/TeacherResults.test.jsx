@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/baseClient", () => ({
@@ -195,11 +195,17 @@ describe("TeacherResults", () => {
     expect(await screen.findByText(/Deleted Musa Bello's result/)).toBeTruthy();
   });
 
-  describe("report card comments tab", () => {
+  /* Bug: every teacher -- subject teachers too -- got a "Report card
+     comments" tab, open before any result was in. Only the class teacher and
+     the principal comment, under the result sheet, once all results are in. */
+  describe("report card comments under the result sheet", () => {
+    const CLASS_MATHS = { ...MATHS, class_id: "c1", can_comment: true };
     const COMMENTS = {
       class_id: "c1",
       class_name: "JSS2A",
       can_comment_as: ["class_teacher"],
+      results_complete: true,
+      missing: [],
       students: [
         {
           student_id: "ada",
@@ -213,16 +219,25 @@ describe("TeacherResults", () => {
         },
       ],
     };
-
-    beforeEach(() => {
+    const serve = (subject, comments = COMMENTS) =>
       http.get.mockImplementation((path) => {
-        if (path === "/api/results/classes/") return Promise.resolve({ success: true, data: [{ id: "c1", name: "JSS2A" }] });
-        if (path === "/api/results/classes/c1/comments/") return Promise.resolve({ success: true, data: COMMENTS });
+        if (path === "/api/results/subjects/") return Promise.resolve({ success: true, data: [subject] });
+        if (path === "/api/results/classes/c1/comments/") return Promise.resolve({ success: true, data: comments });
         return respond(path);
       });
+    const commentsCalls = () => http.get.mock.calls.filter(([path]) => String(path).includes("/comments/"));
+
+    it("has no comments tab or section for a subject teacher", async () => {
+      serve({ ...CLASS_MATHS, can_comment: false });
+      render(<TeacherResults />);
+      await screen.findByText("Ada Obi");
+      expect(screen.queryByRole("tab", { name: /comments/i })).toBeNull();
+      expect(screen.queryByRole("region", { name: /Report card comments/ })).toBeNull();
+      expect(commentsCalls()).toHaveLength(0);
     });
 
-    it("lets the class teacher write their comment but not the principal's", async () => {
+    it("shows the class teacher the comments below the result sheet and saves theirs", async () => {
+      serve(CLASS_MATHS);
       http.put.mockResolvedValue({
         success: true,
         data: {
@@ -231,19 +246,24 @@ describe("TeacherResults", () => {
         },
       });
       render(<TeacherResults />);
-      fireEvent.click(await screen.findByRole("tab", { name: "Report card comments" }));
+      expect(screen.queryByRole("tab", { name: /comments/i })).toBeNull();
+      const section = await screen.findByRole("region", { name: "Report card comments for JSS2A" });
+      // Below the score sheet.
+      const sheet = screen.getAllByRole("table")[0];
+      expect(sheet.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       const mine = await screen.findByLabelText("Class teacher's comment for Ada Obi");
       const principals = screen.getByLabelText("Principal's comment for Ada Obi");
       expect(principals.disabled).toBe(true);
       expect(principals.value).toBe("Promoted on merit.");
-
       fireEvent.change(mine, { target: { value: "A hardworking pupil." } });
-      fireEvent.click(screen.getByRole("button", { name: /Save \(1\)/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Save comments \(1\)/ }));
       await waitFor(() =>
         expect(http.put).toHaveBeenCalledWith(
           "/api/results/classes/c1/comments/",
           expect.objectContaining({
+            session: expect.any(String),
+            term: "first",
             comments: [{ student_id: "ada", class_teacher_comment: "A hardworking pupil." }],
           }),
           { auth: true }
@@ -253,18 +273,22 @@ describe("TeacherResults", () => {
       expect(screen.getByText("by Musa Bello")).toBeTruthy();
     });
 
-    it("shows a read-only view to a teacher who can't comment", async () => {
-      http.get.mockImplementation((path) => {
-        if (path === "/api/results/classes/") return Promise.resolve({ success: true, data: [{ id: "c1", name: "JSS2A" }] });
-        if (path === "/api/results/classes/c1/comments/")
-          return Promise.resolve({ success: true, data: { ...COMMENTS, can_comment_as: [] } });
-        return respond(path);
+    it("waits until every result of the term is uploaded", async () => {
+      serve(CLASS_MATHS, {
+        ...COMMENTS,
+        results_complete: false,
+        missing: [
+          { subject_id: "en", subject_name: "English", missing: 2 },
+          { subject_id: "maths-1", subject_name: "Maths", missing: 1 },
+        ],
       });
       render(<TeacherResults />);
-      fireEvent.click(await screen.findByRole("tab", { name: "Report card comments" }));
-      expect((await screen.findByLabelText("Class teacher's comment for Ada Obi")).disabled).toBe(true);
-      expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
-      expect(screen.getByText(/Only this class's teacher and the principal/)).toBeTruthy();
+      const section = await screen.findByRole("region", { name: "Report card comments for JSS2A" });
+      expect(
+        (await within(section).findByText(/Comments open once every result for this term is uploaded/)).textContent
+      ).toContain("Still missing: English (2 students), Maths (1 student).");
+      expect(within(section).queryByRole("textbox")).toBeNull();
+      expect(within(section).queryByRole("button", { name: /Save comments/ })).toBeNull();
     });
   });
 });

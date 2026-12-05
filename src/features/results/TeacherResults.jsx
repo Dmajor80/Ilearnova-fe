@@ -29,43 +29,15 @@ const SOURCE_LABEL = {
   default: "Platform default (CA 40 + Exam 60)",
 };
 
-const TABS = [
-  { id: "scores", label: "Scores" },
-  { id: "comments", label: "Report card comments" },
-];
-
 /**
  * Teachers (and school admins) record term results: pick a subject and term,
- * type or upload scores, then publish them to students and parents. The
- * comments tab is where the class teacher and principal comment on each
- * student's report card.
+ * type or upload scores, then publish them to students and parents. Under the
+ * result sheet, the class's class teacher and the principal (school admins)
+ * comment on each student's report card once every result for the term is
+ * uploaded; subject teachers don't see the comments (the subject's
+ * `can_comment` is false for them).
  */
 export default function TeacherResults({ forSchoolAdmin = false }) {
-  const [tab, setTab] = useState("scores");
-  return (
-    <div className="space-y-4">
-      <div role="tablist" aria-label="Results" className="flex gap-1 rounded-lg bg-gray-100 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`flex-1 rounded-md px-3 py-2 text-sm font-medium sm:flex-none ${
-              tab === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {tab === "scores" ? <ScoresPanel forSchoolAdmin={forSchoolAdmin} /> : <ReportCardComments />}
-    </div>
-  );
-}
-
-function ScoresPanel({ forSchoolAdmin }) {
   const [subjects, setSubjects] = useState([]);
   const [subjectId, setSubjectId] = useState("");
   const [period, setPeriod] = useState({ session: currentSession(), term: "first" });
@@ -80,6 +52,9 @@ function ScoresPanel({ forSchoolAdmin }) {
   const [editingComponents, setEditingComponents] = useState(null);
   // Students whose published result was edited and is hidden until republished.
   const [republish, setRepublish] = useState(() => new Set());
+  // What the sheet on screen was loaded for; bumped on every reload so the
+  // report card comments below refresh with it.
+  const [sheetLoad, setSheetLoad] = useState(null); // { subjectId, period, count }
 
   const subject = useMemo(() => subjects.find((s) => String(s.id) === String(subjectId)), [subjects, subjectId]);
 
@@ -110,6 +85,7 @@ function ScoresPanel({ forSchoolAdmin }) {
     try {
       const data = await resultsApi.scoreSheet(subjectId, period);
       setSheet(data);
+      setSheetLoad((prev) => ({ subjectId, period, count: (prev?.count || 0) + 1 }));
       setDrafts(draftsFromSheet(data));
       setChanged(new Set());
       setRowErrors({});
@@ -300,6 +276,7 @@ function ScoresPanel({ forSchoolAdmin }) {
   // Saved but not visible to students, e.g. edited after publishing.
   const hidden = sheet?.students.filter((s) => s.result && !s.result.is_published).length || 0;
   const componentsError = editingComponents ? componentsProblem(editingComponents) : "";
+  const sheetSubject = sheetLoad && subjects.find((s) => String(s.id) === String(sheetLoad.subjectId));
 
   return (
     <section className="space-y-5 rounded-xl bg-white p-4 shadow-sm md:p-6">
@@ -418,6 +395,15 @@ function ScoresPanel({ forSchoolAdmin }) {
             republish={republish}
             onDeleteResult={deleteResult}
           />
+          {sheetSubject?.can_comment && sheetSubject.class_id && (
+            <ReportCardComments
+              key={sheetSubject.class_id}
+              classId={sheetSubject.class_id}
+              className={sheetSubject.class_name}
+              period={sheetLoad.period}
+              refreshKey={sheetLoad.count}
+            />
+          )}
         </>
       ) : (
         busy && <TableSkeleton rows={6} columns={5} label="Loading scores" />
