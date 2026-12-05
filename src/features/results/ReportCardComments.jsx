@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Save } from "lucide-react";
+import { ChevronDown, ChevronUp, Save } from "lucide-react";
 import { resultsApi } from "@/api/resultsApi";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import { apiErrorDetails, fmt } from "./resultsUtils";
@@ -28,7 +28,8 @@ const missingText = (missing = []) =>
 /**
  * The class teacher's and principal's comments on each student's report card
  * for one class and term, each row showing the student's results to comment
- * on. A comment can also be applied to the whole class at once (optionally
+ * on; the per-student table stays folded until "View per student" is
+ * clicked. A comment can also be applied to the whole class at once (optionally
  * skipping students who already have one), then edited per student. It sits under the result sheet and is only shown
  * to whoever may comment on the class (its class teacher, and school
  * admins/the principal), never to subject teachers. The class teacher writes
@@ -79,6 +80,8 @@ export default function ReportCardComments({ classId, className, period, refresh
   // One comment for every student: fills the boxes below, saved with "Save comments".
   const [classWide, setClassWide] = useState({ class_teacher_comment: "", principal_comment: "" });
   const [keepWritten, setKeepWritten] = useState(false);
+  // The per-student comments are folded away until asked for.
+  const [perStudent, setPerStudent] = useState(false);
 
   const applyToClass = (field) => {
     const text = classWide[field].trim();
@@ -93,7 +96,7 @@ export default function ReportCardComments({ classId, className, period, refresh
     setMessage({
       type: "success",
       text: targets.length
-        ? `Added to ${targets.length} student(s). Review, then save the comments.`
+        ? `Added to ${targets.length} student(s). Check them under "View per student", then save the comments.`
         : "Every student already has a comment.",
     });
   };
@@ -125,6 +128,11 @@ export default function ReportCardComments({ classId, className, period, refresh
       setBusy(false);
     }
   };
+
+  // Students with at least one comment, counting unsaved edits.
+  const withComment = (data?.students || []).filter((st) =>
+    FIELDS.some(({ field }) => (drafts[st.student_id]?.[field] || "").trim())
+  ).length;
 
   const roleText = allowed.has("principal")
     ? "You can write both comments."
@@ -203,59 +211,76 @@ export default function ReportCardComments({ classId, className, period, refresh
             {data.missing?.length ? ` Still missing: ${missingText(data.missing)}.` : ""}
           </p>
         ) : data.students.length ? (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th scope="col" className="px-3 py-3 text-left font-semibold text-gray-700">Student</th>
-                  <th scope="col" className="px-3 py-3 text-center font-semibold text-gray-700">Average</th>
-                  {FIELDS.map(({ field, label }) => (
-                    <th key={field} scope="col" className="px-3 py-3 text-left font-semibold text-gray-700">{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 bg-white">
-                {data.students.map((s) => (
-                  <tr key={s.student_id} className="align-top">
-                    <th scope="row" className="px-3 py-2 text-left font-medium text-gray-900">
-                      <span className="whitespace-nowrap">{s.student_name}</span>
-                      {s.results?.length > 0 && (
-                        <ul aria-label={`${s.student_name}'s results`} className="mt-1 space-y-0.5 text-xs font-normal text-gray-600">
-                          {s.results.map((r) => (
-                            <li key={r.subject_id} className="whitespace-nowrap">
-                              {r.subject_name}: {fmt(r.percentage)}% <span className="font-semibold">{r.grade}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </th>
-                    <td className="whitespace-nowrap px-3 py-2 text-center">
-                      {s.average == null ? (
-                        <span className="text-gray-400">No scores</span>
-                      ) : (
-                        <>
-                          {fmt(s.average)}% <span className="font-semibold">{s.average_grade}</span>
-                        </>
-                      )}
-                    </td>
-                    {FIELDS.map(({ role, field, by, label }) => (
-                      <td key={field} className="min-w-[16rem] px-3 py-2">
-                        <textarea
-                          rows={2}
-                          maxLength={COMMENT_MAX_LENGTH}
-                          value={drafts[s.student_id]?.[field] ?? ""}
-                          disabled={busy || !allowed.has(role)}
-                          onChange={(e) => edit(s.student_id, field, e.target.value)}
-                          aria-label={`${label} for ${s.student_name}`}
-                          className="w-full rounded border px-2 py-1 disabled:bg-gray-50 disabled:text-gray-600"
-                        />
-                        {s[by] && s[field] && <span className="text-xs text-gray-500">by {s[by]}</span>}
-                      </td>
+          <div className="space-y-3">
+            <button
+              type="button"
+              aria-expanded={perStudent}
+              aria-controls="per-student-comments"
+              onClick={() => setPerStudent((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+            >
+              {perStudent ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              {perStudent ? "Hide per student" : "View per student"}
+              <span className="font-normal text-gray-500">
+                ({data.students.length} student{data.students.length === 1 ? "" : "s"}, {withComment} with a comment)
+              </span>
+            </button>
+            {perStudent && (
+              <div id="per-student-comments" className="overflow-x-auto rounded-lg border">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th scope="col" className="px-3 py-3 text-left font-semibold text-gray-700">Student</th>
+                      <th scope="col" className="px-3 py-3 text-center font-semibold text-gray-700">Average</th>
+                      {FIELDS.map(({ field, label }) => (
+                        <th key={field} scope="col" className="px-3 py-3 text-left font-semibold text-gray-700">{label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {data.students.map((s) => (
+                      <tr key={s.student_id} className="align-top">
+                        <th scope="row" className="px-3 py-2 text-left font-medium text-gray-900">
+                          <span className="whitespace-nowrap">{s.student_name}</span>
+                          {s.results?.length > 0 && (
+                            <ul aria-label={`${s.student_name}'s results`} className="mt-1 space-y-0.5 text-xs font-normal text-gray-600">
+                              {s.results.map((r) => (
+                                <li key={r.subject_id} className="whitespace-nowrap">
+                                  {r.subject_name}: {fmt(r.percentage)}% <span className="font-semibold">{r.grade}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </th>
+                        <td className="whitespace-nowrap px-3 py-2 text-center">
+                          {s.average == null ? (
+                            <span className="text-gray-400">No scores</span>
+                          ) : (
+                            <>
+                              {fmt(s.average)}% <span className="font-semibold">{s.average_grade}</span>
+                            </>
+                          )}
+                        </td>
+                        {FIELDS.map(({ role, field, by, label }) => (
+                          <td key={field} className="min-w-[16rem] px-3 py-2">
+                            <textarea
+                              rows={2}
+                              maxLength={COMMENT_MAX_LENGTH}
+                              value={drafts[s.student_id]?.[field] ?? ""}
+                              disabled={busy || !allowed.has(role)}
+                              onChange={(e) => edit(s.student_id, field, e.target.value)}
+                              aria-label={`${label} for ${s.student_name}`}
+                              className="w-full rounded border px-2 py-1 disabled:bg-gray-50 disabled:text-gray-600"
+                            />
+                            {s[by] && s[field] && <span className="text-xs text-gray-500">by {s[by]}</span>}
+                          </td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         ) : (
           <p className="py-8 text-center text-gray-500">No students in this class yet.</p>
