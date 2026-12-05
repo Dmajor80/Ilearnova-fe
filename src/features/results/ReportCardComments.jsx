@@ -27,7 +27,9 @@ const missingText = (missing = []) =>
 
 /**
  * The class teacher's and principal's comments on each student's report card
- * for one class and term. It sits under the result sheet and is only shown
+ * for one class and term, each row showing the student's results to comment
+ * on. A comment can also be applied to the whole class at once (optionally
+ * skipping students who already have one), then edited per student. It sits under the result sheet and is only shown
  * to whoever may comment on the class (its class teacher, and school
  * admins/the principal), never to subject teachers. The class teacher writes
  * the class teacher's comment; a school admin writes the principal's.
@@ -73,6 +75,28 @@ export default function ReportCardComments({ classId, className, period, refresh
 
   const allowed = new Set(data?.can_comment_as || []);
   const open = data?.results_complete !== false;
+
+  // One comment for every student: fills the boxes below, saved with "Save comments".
+  const [classWide, setClassWide] = useState({ class_teacher_comment: "", principal_comment: "" });
+  const [keepWritten, setKeepWritten] = useState(false);
+
+  const applyToClass = (field) => {
+    const text = classWide[field].trim();
+    if (!text || !data) return;
+    const targets = data.students.filter((s) => !keepWritten || !(drafts[s.student_id]?.[field] || "").trim());
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const s of targets) next[s.student_id] = { ...next[s.student_id], [field]: text };
+      return next;
+    });
+    setChanged((current) => new Set([...current, ...targets.map((s) => s.student_id)]));
+    setMessage({
+      type: "success",
+      text: targets.length
+        ? `Added to ${targets.length} student(s). Review, then save the comments.`
+        : "Every student already has a comment.",
+    });
+  };
 
   const edit = (studentId, field, value) => {
     setDrafts((current) => ({ ...current, [studentId]: { ...current[studentId], [field]: value } }));
@@ -137,6 +161,41 @@ export default function ReportCardComments({ classId, className, period, refresh
         </p>
       )}
 
+      {data && open && data.students.length > 0 && allowed.size > 0 && (
+        <fieldset className="space-y-3 rounded-lg border bg-slate-50 p-3">
+          <legend className="px-1 text-sm font-semibold text-gray-800">Same comment for the whole class</legend>
+          <div className="grid gap-3 md:grid-cols-2">
+            {FIELDS.filter(({ role }) => allowed.has(role)).map(({ field, label }) => (
+              <div key={field} className="space-y-2">
+                <label className="block text-sm font-medium text-gray-700">
+                  {label} for every student
+                  <textarea
+                    rows={2}
+                    maxLength={COMMENT_MAX_LENGTH}
+                    value={classWide[field]}
+                    disabled={busy}
+                    onChange={(e) => setClassWide((current) => ({ ...current, [field]: e.target.value }))}
+                    className="mt-1 w-full rounded border bg-white px-2 py-1 font-normal"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !classWide[field].trim()}
+                  onClick={() => applyToClass(field)}
+                  className="rounded-lg border bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Apply {label.toLowerCase()} to {keepWritten ? "students without one" : `all ${data.students.length} students`}
+                </button>
+              </div>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={keepWritten} onChange={(e) => setKeepWritten(e.target.checked)} />
+            Leave students who already have a comment as they are
+          </label>
+        </fieldset>
+      )}
+
       {data ? (
         !open ? (
           <p role="note" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -158,7 +217,18 @@ export default function ReportCardComments({ classId, className, period, refresh
               <tbody className="divide-y divide-gray-100 bg-white">
                 {data.students.map((s) => (
                   <tr key={s.student_id} className="align-top">
-                    <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-medium text-gray-900">{s.student_name}</th>
+                    <th scope="row" className="px-3 py-2 text-left font-medium text-gray-900">
+                      <span className="whitespace-nowrap">{s.student_name}</span>
+                      {s.results?.length > 0 && (
+                        <ul aria-label={`${s.student_name}'s results`} className="mt-1 space-y-0.5 text-xs font-normal text-gray-600">
+                          {s.results.map((r) => (
+                            <li key={r.subject_id} className="whitespace-nowrap">
+                              {r.subject_name}: {fmt(r.percentage)}% <span className="font-semibold">{r.grade}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </th>
                     <td className="whitespace-nowrap px-3 py-2 text-center">
                       {s.average == null ? (
                         <span className="text-gray-400">No scores</span>

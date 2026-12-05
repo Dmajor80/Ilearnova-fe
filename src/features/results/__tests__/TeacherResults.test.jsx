@@ -273,6 +273,80 @@ describe("TeacherResults", () => {
       expect(screen.getByText("by Musa Bello")).toBeTruthy();
     });
 
+    it("shows each student's results beside their comments", async () => {
+      serve(CLASS_MATHS, {
+        ...COMMENTS,
+        students: [{
+          ...COMMENTS.students[0],
+          results: [
+            { subject_id: "en", subject_name: "English", percentage: "70.00", grade: "A" },
+            { subject_id: "maths-1", subject_name: "Maths", percentage: "80.00", grade: "A" },
+          ],
+        }],
+      });
+      render(<TeacherResults />);
+      const results = await screen.findByRole("list", { name: "Ada Obi's results" });
+      expect(within(results).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["English: 70% A", "Maths: 80% A"]);
+    });
+
+    describe("one comment for the whole class", () => {
+      const TWO = {
+        ...COMMENTS,
+        students: [
+          COMMENTS.students[0],
+          { ...COMMENTS.students[0], student_id: "bayo", student_name: "Bayo Ade", class_teacher_comment: "Very neat work.", class_teacher_name: "Musa Bello", principal_comment: "" },
+        ],
+      };
+
+      it("fills every student's box, then saves them all", async () => {
+        serve(CLASS_MATHS, TWO);
+        http.put.mockResolvedValue({ success: true, data: TWO });
+        render(<TeacherResults />);
+        const box = await screen.findByLabelText("Class teacher's comment for every student");
+        // The class teacher can't write the principal's, so there's no class-wide box for it.
+        expect(screen.queryByLabelText("Principal's comment for every student")).toBeNull();
+        fireEvent.change(box, { target: { value: "A good term." } });
+        fireEvent.click(screen.getByRole("button", { name: "Apply class teacher's comment to all 2 students" }));
+        expect(screen.getByLabelText("Class teacher's comment for Ada Obi").value).toBe("A good term.");
+        expect(screen.getByLabelText("Class teacher's comment for Bayo Ade").value).toBe("A good term.");
+        expect(http.put).not.toHaveBeenCalled();
+        // Still editable per student before saving.
+        fireEvent.change(screen.getByLabelText("Class teacher's comment for Bayo Ade"), { target: { value: "A good term. Very neat." } });
+        fireEvent.click(screen.getByRole("button", { name: /Save comments \(2\)/ }));
+        await waitFor(() =>
+          expect(http.put).toHaveBeenCalledWith(
+            "/api/results/classes/c1/comments/",
+            expect.objectContaining({
+              comments: [
+                { student_id: "ada", class_teacher_comment: "A good term." },
+                { student_id: "bayo", class_teacher_comment: "A good term. Very neat." },
+              ],
+            }),
+            { auth: true }
+          )
+        );
+      });
+
+      it("can leave students who already have a comment alone", async () => {
+        serve(CLASS_MATHS, TWO);
+        render(<TeacherResults />);
+        fireEvent.change(await screen.findByLabelText("Class teacher's comment for every student"), { target: { value: "A good term." } });
+        fireEvent.click(screen.getByLabelText("Leave students who already have a comment as they are"));
+        fireEvent.click(screen.getByRole("button", { name: "Apply class teacher's comment to students without one" }));
+        expect(screen.getByLabelText("Class teacher's comment for Ada Obi").value).toBe("A good term.");
+        expect(screen.getByLabelText("Class teacher's comment for Bayo Ade").value).toBe("Very neat work.");
+        expect(screen.getByText("Added to 1 student(s). Review, then save the comments.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: /Save comments \(1\)/ })).toBeTruthy();
+      });
+
+      it("gives the principal a class-wide box for each comment", async () => {
+        serve(CLASS_MATHS, { ...TWO, can_comment_as: ["class_teacher", "principal"] });
+        render(<TeacherResults forSchoolAdmin />);
+        expect(await screen.findByLabelText("Principal's comment for every student")).toBeTruthy();
+        expect(screen.getByLabelText("Class teacher's comment for every student")).toBeTruthy();
+      });
+    });
+
     it("waits until every result of the term is uploaded", async () => {
       serve(CLASS_MATHS, {
         ...COMMENTS,
