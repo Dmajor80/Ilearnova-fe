@@ -62,6 +62,18 @@ export const ADMIN_GROUPS = [
       { id: "billing", label: "Subscription" },
     ],
   },
-  // The admin's own profile; tab id "profile" keeps /organization-dashboard/profile.
-  { id: "settings", label: "Settings", icon: Settings, tabs: [{ id: "profile", label: "My profile" }] },
+  // Tab id "profile" (the admin's own profile) keeps /organization-dashboard/profile;
+  // "school-profile" is the school's logo and report card texts.
+  {
+    id: "settings",
+    label: "Settings",
+    icon: Settings,
+    // Its own sidebar name, so it isn't confused with the header's gear
+    // button, also named "Settings".
+    ariaLabel: "Settings: My profile and School profile",
+    tabs: [
+      { id: "profile", label: "My profile" },
+      { id: "school-profile", label: "School profile" },
+    ],
+  },
 ];

@@ -144,11 +144,13 @@ const OrganizationDashboard = () => {
                     aria-current={isActive ? "page" : undefined}
                     // A one-page group whose page has its own name says both
                     // ("Settings: My profile"), so it isn't confused with the
-                    // header's gear button, also named "Settings".
+                    // header's gear button, also named "Settings". A group
+                    // may name itself instead (`ariaLabel`).
                     aria-label={
-                      item.tabs.length === 1 && item.tabs[0].label !== item.label
+                      item.ariaLabel ||
+                      (item.tabs.length === 1 && item.tabs[0].label !== item.label
                         ? `${item.label}: ${item.tabs[0].label}`
-                        : undefined
+                        : undefined)
                     }
                     className={`w-full flex items-center px-4 py-3 text-left rounded-xl transition-all duration-200 min-h-[48px] group ${
                       isActive
