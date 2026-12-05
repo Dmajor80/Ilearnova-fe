@@ -226,6 +226,7 @@ describe("TeacherResults", () => {
         return respond(path);
       });
     const commentsCalls = () => http.get.mock.calls.filter(([path]) => String(path).includes("/comments/"));
+    const openPerStudent = async () => fireEvent.click(await screen.findByRole("button", { name: /View per student/ }));
 
     it("has no comments tab or section for a subject teacher", async () => {
       serve({ ...CLASS_MATHS, can_comment: false });
@@ -252,6 +253,7 @@ describe("TeacherResults", () => {
       const sheet = screen.getAllByRole("table")[0];
       expect(sheet.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
+      await openPerStudent();
       const mine = await screen.findByLabelText("Class teacher's comment for Ada Obi");
       const principals = screen.getByLabelText("Principal's comment for Ada Obi");
       expect(principals.disabled).toBe(true);
@@ -273,6 +275,20 @@ describe("TeacherResults", () => {
       expect(screen.getByText("by Musa Bello")).toBeTruthy();
     });
 
+    it("keeps the per-student comments folded until asked for", async () => {
+      serve(CLASS_MATHS);
+      render(<TeacherResults />);
+      const toggle = await screen.findByRole("button", { name: "View per student (1 student, 1 with a comment)" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByLabelText("Class teacher's comment for Ada Obi")).toBeNull();
+      // The whole-class comment is there without opening anything.
+      expect(screen.getByLabelText("Class teacher's comment for every student")).toBeTruthy();
+      fireEvent.click(toggle);
+      expect(screen.getByLabelText("Class teacher's comment for Ada Obi")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Hide per student/ }));
+      expect(screen.queryByLabelText("Class teacher's comment for Ada Obi")).toBeNull();
+    });
+
     it("shows each student's results beside their comments", async () => {
       serve(CLASS_MATHS, {
         ...COMMENTS,
@@ -285,6 +301,7 @@ describe("TeacherResults", () => {
         }],
       });
       render(<TeacherResults />);
+      await openPerStudent();
       const results = await screen.findByRole("list", { name: "Ada Obi's results" });
       expect(within(results).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["English: 70% A", "Maths: 80% A"]);
     });
@@ -307,6 +324,7 @@ describe("TeacherResults", () => {
         expect(screen.queryByLabelText("Principal's comment for every student")).toBeNull();
         fireEvent.change(box, { target: { value: "A good term." } });
         fireEvent.click(screen.getByRole("button", { name: "Apply class teacher's comment to all 2 students" }));
+        await openPerStudent();
         expect(screen.getByLabelText("Class teacher's comment for Ada Obi").value).toBe("A good term.");
         expect(screen.getByLabelText("Class teacher's comment for Bayo Ade").value).toBe("A good term.");
         expect(http.put).not.toHaveBeenCalled();
@@ -333,9 +351,10 @@ describe("TeacherResults", () => {
         fireEvent.change(await screen.findByLabelText("Class teacher's comment for every student"), { target: { value: "A good term." } });
         fireEvent.click(screen.getByLabelText("Leave students who already have a comment as they are"));
         fireEvent.click(screen.getByRole("button", { name: "Apply class teacher's comment to students without one" }));
+        await openPerStudent();
         expect(screen.getByLabelText("Class teacher's comment for Ada Obi").value).toBe("A good term.");
         expect(screen.getByLabelText("Class teacher's comment for Bayo Ade").value).toBe("Very neat work.");
-        expect(screen.getByText("Added to 1 student(s). Review, then save the comments.")).toBeTruthy();
+        expect(screen.getByText('Added to 1 student(s). Check them under "View per student", then save the comments.')).toBeTruthy();
         expect(screen.getByRole("button", { name: /Save comments \(1\)/ })).toBeTruthy();
       });
 
