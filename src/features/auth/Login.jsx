@@ -148,10 +148,10 @@ export default function Login() {
             <form onSubmit={handleFormSubmit} autoComplete="off">
               <div className="space-y-4 sm:space-y-6">
                 <InputField
-                  label="Username"
+                  label="Username or Email"
                   name="username"
                   type="text"
-                  placeholder="Enter your username"
+                  placeholder="Enter your username or email"
                   icon={Mail}
                   nextField="password"
                   darkMode={darkMode}

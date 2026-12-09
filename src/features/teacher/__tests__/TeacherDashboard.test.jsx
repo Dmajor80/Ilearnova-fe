@@ -20,6 +20,7 @@ vi.mock("../../cbt/TeacherCbt", () => ({
 }));
 vi.mock("@/features/questionBank/QuestionBank", () => ({ default: ({ role }) => <p>Question bank page ({role})</p> }));
 vi.mock("@/features/results/TeacherResults", () => ({ default: () => <p>Results page</p> }));
+vi.mock("@/features/results/ClassCommentsPage", () => ({ default: () => <p>Class comments page</p> }));
 vi.mock("../TeacherAnalytics", () => ({ default: () => <p>Analytics page</p> }));
 vi.mock("../Messages", () => ({ default: () => <p>Announcements page</p> }));
 vi.mock("@/features/communication/DirectMessages", () => ({ default: () => <p>Direct messages page</p> }));
@@ -72,5 +73,16 @@ describe("TeacherDashboard navigation", () => {
     fireEvent.click(within(tabs).getByRole("button", { name: "CBT exams" }));
     fireEvent.click(screen.getByRole("button", { name: "Go to the bank" }));
     expect(screen.getByText("Question bank page (teacher)")).toBeTruthy();
+  });
+
+  it("shows Class comments as a tab of Results", () => {
+    show();
+    const sidebar = screen.getByRole("navigation", { name: "Teacher dashboard" });
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Results" }));
+    expect(screen.getByText("Results page")).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Results" })).getByRole("button", { name: "Class comments" })
+    );
+    expect(screen.getByText("Class comments page")).toBeTruthy();
   });
 });

@@ -74,9 +74,15 @@ export const resultsApi = {
   broadsheet: (classId, period) => get(`${RESULTS}/classes/${classId}/broadsheet/`, period),
   /** The class's students with their average and report card comments. */
   reportComments: (classId, period) => get(`${RESULTS}/classes/${classId}/comments/`, period),
-  /** `comments`: [{ student_id, class_teacher_comment?, principal_comment? }]. */
-  saveReportComments: async (classId, period, comments) =>
-    unwrap(await http.put(`${RESULTS}/classes/${classId}/comments/`, { ...period, comments }, { auth: true })),
+  /** `comments`: [{ student_id, class_teacher_comment?, principal_comment?, promoted_to?, class_teacher_attribution? }]. */
+  saveReportComments: async (classId, period, comments, extra = {}) =>
+    unwrap(
+      await http.put(
+        `${RESULTS}/classes/${classId}/comments/`,
+        { ...period, ...extra, comments },
+        { auth: true }
+      )
+    ),
 
   // Students and parents
   myReports: (period) => get(`${RESULTS}/me/`, period),
@@ -84,4 +90,7 @@ export const resultsApi = {
   myReportCard: (period) => reportCard(`${RESULTS}/me/report-card/`, period),
   childReports: (childId, period) => get(`${RESULTS}/children/${childId}/`, period),
   childReportCard: (childId, period) => reportCard(`${RESULTS}/children/${childId}/report-card/`, period),
+  /** School branding image ("signature" or "stamp") as a Blob for report cards. */
+  organizationAsset: (organizationId, asset) =>
+    http.get(`${RESULTS}/organizations/${organizationId}/${asset}/`, { auth: true, responseType: "blob" }),
 };

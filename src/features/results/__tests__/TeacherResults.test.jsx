@@ -364,6 +364,75 @@ describe("TeacherResults", () => {
         expect(await screen.findByLabelText("Principal's comment for every student")).toBeTruthy();
         expect(screen.getByLabelText("Class teacher's comment for every student")).toBeTruthy();
       });
+
+      it("sends only principal_comment when the principal edits only their own comment", async () => {
+        const principalData = {
+          ...TWO,
+          class_teacher_name: "Musa Bello",
+          can_comment_as: ["class_teacher", "principal"],
+        };
+        serve(CLASS_MATHS, principalData);
+        http.put.mockResolvedValue({ success: true, data: principalData });
+        render(<TeacherResults forSchoolAdmin />);
+
+        fireEvent.change(await screen.findByLabelText("Principal's comment for every student"), {
+          target: { value: "Great progress." },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Apply principal's comment to all 2 students" }));
+        fireEvent.click(screen.getByRole("button", { name: /Save comments \(2\)/ }));
+
+        await waitFor(() =>
+          expect(http.put).toHaveBeenCalledWith(
+            "/api/results/classes/c1/comments/",
+            expect.objectContaining({
+              comments: [
+                { student_id: "ada", principal_comment: "Great progress." },
+                { student_id: "bayo", principal_comment: "Great progress." },
+              ],
+            }),
+            { auth: true }
+          )
+        );
+      });
+
+      it("lets the principal choose attribution when writing the class teacher's comment and saves promoted_to", async () => {
+        const principalData = {
+          ...TWO,
+          class_teacher_name: "Musa Bello",
+          can_comment_as: ["class_teacher", "principal"],
+        };
+        serve(CLASS_MATHS, principalData);
+        http.put.mockResolvedValue({ success: true, data: principalData });
+        render(<TeacherResults forSchoolAdmin />);
+
+        const teacherRadio = await screen.findByLabelText("Class teacher (Musa Bello)");
+        fireEvent.click(teacherRadio);
+        await openPerStudent();
+        fireEvent.change(screen.getByLabelText("Class teacher's comment for Ada Obi"), {
+          target: { value: "Hardworking." },
+        });
+        fireEvent.change(screen.getByLabelText("Promoted to for Ada Obi"), {
+          target: { value: "JSS 3A" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: /Save comments \(1\)/ }));
+
+        await waitFor(() =>
+          expect(http.put).toHaveBeenCalledWith(
+            "/api/results/classes/c1/comments/",
+            expect.objectContaining({
+              comments: [
+                {
+                  student_id: "ada",
+                  class_teacher_comment: "Hardworking.",
+                  class_teacher_attribution: "class_teacher",
+                  promoted_to: "JSS 3A",
+                },
+              ],
+            }),
+            { auth: true }
+          )
+        );
+      });
     });
 
     it("waits until every result of the term is uploaded", async () => {

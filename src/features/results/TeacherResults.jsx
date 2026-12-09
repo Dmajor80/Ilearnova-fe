@@ -37,7 +37,7 @@ const SOURCE_LABEL = {
  * uploaded; subject teachers don't see the comments (the subject's
  * `can_comment` is false for them).
  */
-export default function TeacherResults({ forSchoolAdmin = false }) {
+export default function TeacherResults({ forSchoolAdmin = false, onOpenComments }) {
   const [subjects, setSubjects] = useState([]);
   const [subjectId, setSubjectId] = useState("");
   const [period, setPeriod] = useState({ session: currentSession(), term: "first" });
@@ -266,7 +266,17 @@ export default function TeacherResults({ forSchoolAdmin = false }) {
             , then record results here.
           </p>
         ) : (
-          <p className="mt-2 text-gray-600">You are not assigned to any subject yet. Ask your school admin to assign you one.</p>
+          <>
+            <p className="mt-2 text-gray-600">You are not assigned to any subject yet. Ask your school admin to assign you one.</p>
+            {onOpenComments && (
+              <p className="mt-3 text-sm text-gray-600">
+                Lead a class as class teacher?{" "}
+                <button type="button" onClick={onOpenComments} className="font-medium text-blue-700 underline hover:text-blue-800">
+                  Open class comments
+                </button>
+              </p>
+            )}
+          </>
         )}
       </section>
     );

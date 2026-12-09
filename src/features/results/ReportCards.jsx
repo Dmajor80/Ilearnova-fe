@@ -9,8 +9,53 @@ const COMMENTS = [
   { field: "principal_comment", by: "principal_name", label: "Principal's comment" },
 ];
 
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  if (!match) return String(iso);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!MONTHS[month - 1]) return String(iso);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+function useOrgAssetUrl(organizationId, asset, enabled) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!enabled || !organizationId) {
+      setUrl(null);
+      return undefined;
+    }
+    let active = true;
+    let objectUrl = null;
+    resultsApi
+      .organizationAsset(organizationId, asset)
+      .then((blob) => {
+        if (!active || !(blob instanceof Blob)) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => active && setUrl(null));
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [organizationId, asset, enabled]);
+  return url;
+}
+
 function ReportCard({ report, onDownload, downloading }) {
   const { headings, cells } = scoreColumns(report.subjects);
+  const signatureUrl = useOrgAssetUrl(report.organization_id, "signature", Boolean(report.has_principal_signature));
+  const stampUrl = useOrgAssetUrl(report.organization_id, "stamp", Boolean(report.has_school_stamp));
+  const nextTermText = formatDate(report.next_term_begins);
+
   return (
     <article className="rounded-xl border bg-white p-4 shadow-sm md:p-6">
       <header className="flex flex-col justify-between gap-3 border-b pb-3 sm:flex-row sm:items-start">
@@ -89,17 +134,74 @@ function ReportCard({ report, onDownload, downloading }) {
         </div>
       </dl>
 
-      {(report.class_teacher_comment || report.principal_comment) && (
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          {COMMENTS.filter(({ field }) => report[field]).map(({ field, by, label }) => (
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+        {COMMENTS.map(({ field, by, label }) => {
+          const text = report[field];
+          return (
             <div key={field} className="rounded-lg border p-3">
               <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</dt>
-              <dd className="mt-1 whitespace-pre-line text-gray-800">{report[field]}</dd>
-              {report[by] && <dd className="mt-1 text-xs text-gray-500">{report[by]}</dd>}
+              {text ? (
+                <>
+                  <dd className="mt-1 whitespace-pre-line text-gray-800">{text}</dd>
+                  {report[by] && <dd className="mt-1 text-xs text-gray-500">{report[by]}</dd>}
+                </>
+              ) : (
+                <dd className="mt-1 text-sm text-gray-400">—</dd>
+              )}
             </div>
-          ))}
-        </dl>
-      )}
+          );
+        })}
+      </dl>
+
+      <dl className="mt-4 grid gap-3 rounded-lg border bg-slate-50/60 p-3 text-sm sm:grid-cols-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="font-semibold text-gray-700">Promoted to:</dt>
+          <dd className="text-gray-900">
+            {report.promoted_to ? (
+              report.promoted_to
+            ) : (
+              <span className="inline-block min-w-[9rem] border-b border-gray-400 align-bottom" aria-label="Not specified" />
+            )}
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="font-semibold text-gray-700">Next term begins:</dt>
+          <dd className="text-gray-900">
+            {nextTermText ? (
+              nextTermText
+            ) : (
+              <span className="inline-block min-w-[9rem] border-b border-gray-400 align-bottom" aria-label="Not specified" />
+            )}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col items-center justify-end rounded-lg border border-gray-200 p-4 text-center">
+          <div className="flex h-16 w-full items-end justify-center">
+            {signatureUrl ? (
+              <img src={signatureUrl} alt="Principal's signature" className="max-h-16 object-contain" />
+            ) : (
+              <span className="sr-only">Space for principal&apos;s signature</span>
+            )}
+          </div>
+          <div className="mt-2 w-48 border-t border-gray-400 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-600">
+            Principal&apos;s signature
+          </div>
+        </div>
+        <div className="flex flex-col items-center justify-end rounded-lg border border-dashed border-gray-300 p-4 text-center">
+          <div className="flex h-16 w-full items-center justify-center">
+            {stampUrl ? (
+              <img src={stampUrl} alt="School stamp" className="max-h-16 object-contain" />
+            ) : (
+              <span className="text-xs text-gray-400">Official stamp</span>
+            )}
+          </div>
+          <div className="mt-2 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-600">
+            School stamp
+          </div>
+        </div>
+      </div>
     </article>
   );
 }

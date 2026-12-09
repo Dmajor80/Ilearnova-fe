@@ -104,10 +104,11 @@ export default function ForgotPassword() {
   };
 
   const validate = () => {
+    const trimmed = email.trim();
     const errs = {};
-    if (!email.trim()) {
+    if (!trimmed) {
       errs.email = "Email is required";
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
+    } else if (!/\S+@\S+\.\S+/.test(trimmed)) {
       errs.email = "Invalid email format";
     }
     setErrors(errs);
@@ -116,15 +117,16 @@ export default function ForgotPassword() {
 
   const submitForgot = async () => {
     if (!validate()) return;
+    const trimmed = email.trim();
     setLoading(true);
     setErrors({});
 
     try {
-      await forgotPassword(email);
+      await forgotPassword(trimmed);
 
       // Persist email for OTP verify + prefill login later
-      sessionStorage.setItem("otp_email", email);
-      sessionStorage.setItem("prefill_username", email);
+      sessionStorage.setItem("otp_email", trimmed);
+      sessionStorage.setItem("prefill_username", trimmed);
 
       notify("OTP sent to your email address.", "success", 3000);
       setTimeout(() => navigate("/verify-otp"), 600);
