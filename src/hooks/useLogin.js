@@ -226,10 +226,11 @@ export default function useLogin({ onSuccess, initialUsername = "" } = {}) {
 
   const validateForm = useCallback(() => {
     const newErrors = {};
-    if (!formData.username.trim()) {
-      newErrors.username = "Username is required";
-    } else if (formData.username.length < 3) {
-      newErrors.username = "Username must be at least 3 characters";
+    const identifier = formData.username.trim();
+    if (!identifier) {
+      newErrors.username = "Username or email is required";
+    } else if (identifier.length < 3) {
+      newErrors.username = "Username or email must be at least 3 characters";
     }
     if (!formData.password) {
       newErrors.password = "Password is required";
@@ -268,7 +269,7 @@ export default function useLogin({ onSuccess, initialUsername = "" } = {}) {
 
       try {
         const loginData = {
-          username: formData.username,
+          username: formData.username.trim(),
           password: formData.password,
           ...(formData.organization_code ? { organization_code: formData.organization_code } : {}),
         };

@@ -20,6 +20,7 @@ import Assignments from "./Assignments";
 import ClassManagement from "./ClassManagement";
 import Examinations from "./Examinations";
 import TeacherResults from "@/features/results/TeacherResults";
+import ClassCommentsPage from "@/features/results/ClassCommentsPage";
 import Messages from "./Messages";
 import Resources from "./Resources";
 import TeacherDashboardOverview from "./TeacherDashboardOverview";
@@ -70,6 +71,7 @@ const TEACHER_GROUPS = [
     Icon: Award,
     tabs: [
       { id: "grade", label: "Results" },
+      { id: "comments", label: "Class comments" },
       { id: "analytics", label: "Analytics" },
     ],
   },
@@ -126,7 +128,9 @@ export default function TeacherDashboard() {
       case "timetable":
         return <Timetable />;
       case "grade":
-        return <TeacherResults />;
+        return <TeacherResults onOpenComments={() => setActiveTab("comments")} />;
+      case "comments":
+        return <ClassCommentsPage />;
       case "analytics":
         return <TeacherAnalytics />;
       default:

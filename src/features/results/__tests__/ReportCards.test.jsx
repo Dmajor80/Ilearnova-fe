@@ -84,11 +84,56 @@ describe("ReportCards", () => {
     expect(screen.getByText("Promoted on merit.")).toBeTruthy();
   });
 
-  it("leaves the comments out when there are none", async () => {
-    http.get.mockResolvedValue({ success: true, data: [{ ...REPORT, class_teacher_comment: "", principal_comment: "" }] });
+  it("keeps dedicated slots for both comments when only the principal comments or neither comments", async () => {
+    http.get.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...REPORT,
+          class_teacher_comment: "",
+          class_teacher_name: null,
+          principal_comment: "Well done.",
+          principal_name: "Grace Eze",
+        },
+      ],
+    });
     render(<ReportCards />);
     await screen.findByText("First Term, 2026/2027");
-    expect(screen.queryByText("Class teacher's comment")).toBeNull();
+    expect(screen.getByText("Class teacher's comment")).toBeTruthy();
+    expect(screen.getByText("Principal's comment")).toBeTruthy();
+    expect(screen.getByText("Well done.")).toBeTruthy();
+    // Principal's name appears only once (in Principal's slot), never in Class teacher's slot.
+    expect(screen.getAllByText("Grace Eze")).toHaveLength(1);
+    // Class teacher's empty slot shows placeholder.
+    expect(screen.getByText("—")).toBeTruthy();
+  });
+
+  it("shows Promoted to, Next term begins, and Signature & Stamp space (with optional images)", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:asset");
+    URL.revokeObjectURL = vi.fn();
+    const imgBlob = new Blob(["png"], { type: "image/png" });
+    http.get.mockImplementation((path) => {
+      if (path.endsWith("/signature/") || path.endsWith("/stamp/")) return Promise.resolve(imgBlob);
+      return Promise.resolve({
+        success: true,
+        data: [
+          {
+            ...REPORT,
+            promoted_to: "JSS 3A",
+            next_term_begins: "2027-01-12",
+            has_principal_signature: true,
+            has_school_stamp: true,
+          },
+        ],
+      });
+    });
+    render(<ReportCards />);
+    expect(await screen.findByText("Promoted to:")).toBeTruthy();
+    expect(screen.getByText("JSS 3A")).toBeTruthy();
+    expect(screen.getByText("Next term begins:")).toBeTruthy();
+    expect(screen.getByText("12 January 2027")).toBeTruthy();
+    expect(await screen.findByAltText("Principal's signature")).toBeTruthy();
+    expect(await screen.findByAltText("School stamp")).toBeTruthy();
   });
 
   it("loads a parent's child by id and handles none published", async () => {

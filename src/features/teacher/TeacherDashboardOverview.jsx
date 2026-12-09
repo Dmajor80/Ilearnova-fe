@@ -100,6 +100,7 @@ export default function TeacherDashboardOverview({ onNavigate = () => {} }) {
             <h2 className="text-lg font-semibold">Your classes</h2>
             <div className="flex items-center gap-3">
               <span className="text-sm text-gray-500">{classesApi.classes.length} total</span>
+              <button type="button" onClick={() => onNavigate("comments")} className="text-sm font-medium text-blue-700 hover:underline">Class comments</button>
               <button type="button" onClick={() => onNavigate("courses")} className="text-sm font-medium text-blue-700 hover:underline">Manage</button>
             </div>
           </div>

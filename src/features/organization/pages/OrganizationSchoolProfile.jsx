@@ -10,18 +10,40 @@ const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const LOGO_TYPES = ["image/png", "image/jpeg"];
 const LOGO_EXTENSIONS = /\.(png|jpe?g)$/i;
 
-const TEXT_FIELDS = ["motto", "description", "address", "phone_number", "email", "website", "report_card_note"];
-const SHOWN_FIELDS = [...TEXT_FIELDS, "logo", "remove_logo"];
+const TEXT_FIELDS = [
+  "motto",
+  "description",
+  "address",
+  "phone_number",
+  "email",
+  "website",
+  "next_term_begins",
+  "report_card_note",
+];
+const SHOWN_FIELDS = [
+  ...TEXT_FIELDS,
+  "logo",
+  "remove_logo",
+  "principal_signature",
+  "remove_principal_signature",
+  "school_stamp",
+  "remove_school_stamp",
+];
 
 const toForm = (profile) =>
   Object.fromEntries(TEXT_FIELDS.map((field) => [field, profile?.[field] ?? ""]));
 
-/** Why a chosen file can't be the logo, or null when it can. */
-export function logoProblem(file) {
+/** Why a chosen file can't be uploaded as a branding image, or null when it can. */
+export function imageProblem(file, label = "The logo") {
   const isImage = LOGO_TYPES.includes(file.type) || (!file.type && LOGO_EXTENSIONS.test(file.name));
-  if (!isImage) return "The logo must be a PNG or JPEG image.";
-  if (file.size > LOGO_MAX_BYTES) return "The logo must be 2 MB or smaller.";
+  if (!isImage) return `${label} must be a PNG or JPEG image.`;
+  if (file.size > LOGO_MAX_BYTES) return `${label} must be 2 MB or smaller.`;
   return null;
+}
+
+/** Backwards-compatible alias used in tests. */
+export function logoProblem(file) {
+  return imageProblem(file, "The logo");
 }
 
 /** An object URL for `blob`, revoked when it changes or on unmount. */
@@ -70,27 +92,170 @@ function Field({ label, error, help, counter, children }) {
   );
 }
 
+function ImageAssetField({
+  title,
+  uploadLabel,
+  removeLabel,
+  emptyLabel,
+  currentAlt,
+  newAlt,
+  saveHint,
+  removeHint,
+  previewUrl,
+  showsImage,
+  hasFile,
+  removing,
+  saving,
+  message,
+  onChoose,
+  onClear,
+}) {
+  const inputId = useId();
+  return (
+    <div className="space-y-2">
+      <span className="block text-sm font-medium text-gray-800">{title}</span>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+          {previewUrl ? (
+            <img
+              src={previewUrl}
+              alt={hasFile ? newAlt : currentAlt}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <ImageOff className="h-8 w-8 text-gray-400" aria-label={emptyLabel} role="img" />
+          )}
+        </div>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input
+              id={inputId}
+              type="file"
+              accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+              className="sr-only"
+              onChange={onChoose}
+              disabled={saving}
+              aria-describedby={`${inputId}-help`}
+            />
+            <label
+              htmlFor={inputId}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
+            >
+              <Upload className="h-4 w-4" /> {uploadLabel}
+            </label>
+            {showsImage && (
+              <button
+                type="button"
+                onClick={onClear}
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" /> {removeLabel}
+              </button>
+            )}
+          </div>
+          <p id={`${inputId}-help`} className="text-xs text-gray-500">
+            PNG or JPEG, up to 2 MB.
+            {hasFile && ` ${saveHint}`}
+            {removing && ` ${removeHint}`}
+          </p>
+          {message && (
+            <p role="alert" className="text-sm text-red-700">
+              {message}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function useAssetState(hasSaved, fetcher, profile, label) {
+  const [blob, setBlob] = useState(null);
+  const [file, setFile] = useState(null);
+  const [remove, setRemove] = useState(false);
+  const [error, setError] = useState(null);
+  const savedUrl = useObjectUrl(blob);
+  const chosenUrl = useObjectUrl(file);
+
+  useEffect(() => {
+    if (!hasSaved) {
+      setBlob(null);
+      return undefined;
+    }
+    let active = true;
+    fetcher()
+      .then((res) => active && setBlob(res instanceof Blob ? res : null))
+      .catch(() => active && setBlob(null));
+    return () => {
+      active = false;
+    };
+  }, [hasSaved, fetcher, profile]);
+
+  const choose = (onValid) => (event) => {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (!picked) return;
+    const problem = imageProblem(picked, label);
+    setError(problem);
+    if (problem) return;
+    setFile(picked);
+    setRemove(false);
+    onValid?.();
+  };
+
+  const clear = (onClear) => () => {
+    setError(null);
+    if (file) setFile(null);
+    else setRemove(true);
+    onClear?.();
+  };
+
+  const reset = () => {
+    setFile(null);
+    setRemove(false);
+    setError(null);
+  };
+
+  return {
+    file,
+    remove,
+    error,
+    previewUrl: chosenUrl || (remove ? null : savedUrl),
+    shows: Boolean(file) || (hasSaved && !remove),
+    choose,
+    clear,
+    reset,
+  };
+}
+
 /**
- * School admins set the school's logo and the texts (motto, contact details,
- * a note) that report card PDFs show.
+ * School admins set the school's logo, principal's signature, school stamp,
+ * next term resumption date and texts that report cards show.
  */
 export default function OrganizationSchoolProfile() {
   const [profile, setProfile] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState(toForm(null));
-  const [logoBlob, setLogoBlob] = useState(null);
-  const [logoFile, setLogoFile] = useState(null);
-  const [removeLogo, setRemoveLogo] = useState(false);
-  const [logoError, setLogoError] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(null);
-  const logoInputId = useId();
 
-  const savedLogoUrl = useObjectUrl(logoBlob);
-  const chosenLogoUrl = useObjectUrl(logoFile);
+  const logo = useAssetState(Boolean(profile?.has_logo), schoolProfileApi.logo, profile, "The logo");
+  const signature = useAssetState(
+    Boolean(profile?.has_principal_signature),
+    schoolProfileApi.signature,
+    profile,
+    "The principal's signature"
+  );
+  const stamp = useAssetState(
+    Boolean(profile?.has_school_stamp),
+    schoolProfileApi.stamp,
+    profile,
+    "The school stamp"
+  );
 
   const load = (data) => {
     setProfile(data);
@@ -108,24 +273,6 @@ export default function OrganizationSchoolProfile() {
     };
   }, []);
 
-  // The saved logo is behind auth, so fetch it as a blob; again after each
-  // save (a new `profile`), as the logo may have changed.
-  const hasLogo = Boolean(profile?.has_logo);
-  useEffect(() => {
-    if (!hasLogo) {
-      setLogoBlob(null);
-      return undefined;
-    }
-    let active = true;
-    schoolProfileApi
-      .logo()
-      .then((blob) => active && setLogoBlob(blob instanceof Blob ? blob : null))
-      .catch(() => active && setLogoBlob(null));
-    return () => {
-      active = false;
-    };
-  }, [hasLogo, profile]);
-
   if (!profile) {
     return loadError ? (
       <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">
@@ -139,7 +286,14 @@ export default function OrganizationSchoolProfile() {
   const changed = Object.fromEntries(
     TEXT_FIELDS.filter((field) => form[field] !== (profile[field] ?? "")).map((field) => [field, form[field]])
   );
-  const dirty = Object.keys(changed).length > 0 || Boolean(logoFile) || removeLogo;
+  const dirty =
+    Object.keys(changed).length > 0 ||
+    Boolean(logo.file) ||
+    logo.remove ||
+    Boolean(signature.file) ||
+    signature.remove ||
+    Boolean(stamp.file) ||
+    stamp.remove;
 
   const setField = (field) => (event) => {
     const { value } = event.target;
@@ -147,38 +301,23 @@ export default function OrganizationSchoolProfile() {
     setMessage(null);
   };
 
-  const chooseLogo = (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setMessage(null);
-    const problem = logoProblem(file);
-    setLogoError(problem);
-    if (problem) return;
-    setLogoFile(file);
-    setRemoveLogo(false);
-    setErrors((current) => ({ ...current, logo: undefined }));
-  };
-
-  const clearLogo = () => {
-    setMessage(null);
-    setLogoError(null);
-    if (logoFile) setLogoFile(null);
-    else setRemoveLogo(true);
-  };
-
   const save = async () => {
     const changes = { ...changed };
-    if (logoFile) changes.logo = logoFile;
-    else if (removeLogo) changes.remove_logo = "true";
+    if (logo.file) changes.logo = logo.file;
+    else if (logo.remove) changes.remove_logo = "true";
+    if (signature.file) changes.principal_signature = signature.file;
+    else if (signature.remove) changes.remove_principal_signature = "true";
+    if (stamp.file) changes.school_stamp = stamp.file;
+    else if (stamp.remove) changes.remove_school_stamp = "true";
     setSaving(true);
     setMessage(null);
     setErrors({});
     try {
       const data = await schoolProfileApi.save(changes);
       load(data);
-      setLogoFile(null);
-      setRemoveLogo(false);
+      logo.reset();
+      signature.reset();
+      stamp.reset();
       setMessage("School profile saved.");
     } catch (err) {
       const found = keepShown(fieldErrorsOf(err), SHOWN_FIELDS);
@@ -202,9 +341,6 @@ export default function OrganizationSchoolProfile() {
     }
   };
 
-  const previewUrl = chosenLogoUrl || (removeLogo ? null : savedLogoUrl);
-  const showsLogo = Boolean(logoFile) || (hasLogo && !removeLogo);
-  const logoMessage = logoError || errors.logo || errors.remove_logo;
   const counter = (value, max) => `${max - value.length} characters left`;
 
   return (
@@ -239,60 +375,71 @@ export default function OrganizationSchoolProfile() {
           </div>
         </dl>
 
-        <div className="space-y-2">
-          <span className="block text-sm font-medium text-gray-800">Logo</span>
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-              {previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt={logoFile ? "New logo preview" : "Current school logo"}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                <ImageOff className="h-8 w-8 text-gray-400" aria-label="No logo" role="img" />
-              )}
-            </div>
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <input
-                  id={logoInputId}
-                  type="file"
-                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-                  className="sr-only"
-                  onChange={chooseLogo}
-                  disabled={saving}
-                  aria-describedby={`${logoInputId}-help`}
-                />
-                <label
-                  htmlFor={logoInputId}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
-                >
-                  <Upload className="h-4 w-4" /> Upload logo
-                </label>
-                {showsLogo && (
-                  <button
-                    type="button"
-                    onClick={clearLogo}
-                    disabled={saving}
-                    className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-4 w-4" /> Remove logo
-                  </button>
-                )}
-              </div>
-              <p id={`${logoInputId}-help`} className="text-xs text-gray-500">
-                PNG or JPEG, up to 2 MB.
-                {logoFile && " Save to use this logo."}
-                {removeLogo && " The logo will be removed when you save."}
-              </p>
-              {logoMessage && (
-                <p role="alert" className="text-sm text-red-700">
-                  {logoMessage}
-                </p>
-              )}
-            </div>
-          </div>
+        <ImageAssetField
+          title="Logo"
+          uploadLabel="Upload logo"
+          removeLabel="Remove logo"
+          emptyLabel="No logo"
+          currentAlt="Current school logo"
+          newAlt="New logo preview"
+          saveHint="Save to use this logo."
+          removeHint="The logo will be removed when you save."
+          previewUrl={logo.previewUrl}
+          showsImage={logo.shows}
+          hasFile={Boolean(logo.file)}
+          removing={logo.remove}
+          saving={saving}
+          message={logo.error || errors.logo || errors.remove_logo}
+          onChoose={logo.choose(() => {
+            setMessage(null);
+            setErrors((current) => ({ ...current, logo: undefined }));
+          })}
+          onClear={logo.clear(() => setMessage(null))}
+        />
+
+        <div className="grid gap-6 border-t pt-4 sm:grid-cols-2">
+          <ImageAssetField
+            title="Principal's signature (optional)"
+            uploadLabel="Upload signature"
+            removeLabel="Remove signature"
+            emptyLabel="No signature"
+            currentAlt="Current principal signature"
+            newAlt="New signature preview"
+            saveHint="Save to use this signature on report cards."
+            removeHint="The signature will be removed when you save."
+            previewUrl={signature.previewUrl}
+            showsImage={signature.shows}
+            hasFile={Boolean(signature.file)}
+            removing={signature.remove}
+            saving={saving}
+            message={signature.error || errors.principal_signature || errors.remove_principal_signature}
+            onChoose={signature.choose(() => {
+              setMessage(null);
+              setErrors((current) => ({ ...current, principal_signature: undefined }));
+            })}
+            onClear={signature.clear(() => setMessage(null))}
+          />
+          <ImageAssetField
+            title="School stamp (optional)"
+            uploadLabel="Upload stamp"
+            removeLabel="Remove stamp"
+            emptyLabel="No stamp"
+            currentAlt="Current school stamp"
+            newAlt="New stamp preview"
+            saveHint="Save to use this stamp on report cards."
+            removeHint="The stamp will be removed when you save."
+            previewUrl={stamp.previewUrl}
+            showsImage={stamp.shows}
+            hasFile={Boolean(stamp.file)}
+            removing={stamp.remove}
+            saving={saving}
+            message={stamp.error || errors.school_stamp || errors.remove_school_stamp}
+            onChoose={stamp.choose(() => {
+              setMessage(null);
+              setErrors((current) => ({ ...current, school_stamp: undefined }));
+            })}
+            onClear={stamp.clear(() => setMessage(null))}
+          />
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
@@ -334,6 +481,22 @@ export default function OrganizationSchoolProfile() {
               )}
             </Field>
           </div>
+          <Field
+            label="Next term begins"
+            error={errors.next_term_begins}
+            help="Shown on every student's report card and PDF (leave blank for a printable line)."
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="date"
+                value={form.next_term_begins}
+                disabled={saving}
+                onChange={setField("next_term_begins")}
+                className={inputClass(errors.next_term_begins)}
+              />
+            )}
+          </Field>
           <div className="sm:col-span-2">
             <Field
               label="Note on report cards"
