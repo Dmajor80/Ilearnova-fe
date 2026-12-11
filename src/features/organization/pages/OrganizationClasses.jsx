@@ -5,9 +5,10 @@ import ClassFormModal from "../components/ClassFormModal";
 import ClassEditModal from "../components/ClassEditModal";
 import ClassDeleteDialog from "../components/ClassDeleteDialog";
 import ClassMoveStudentsDialog from "../components/ClassMoveStudentsDialog";
+import PromotionWizard from "../components/PromotionWizard";
 import SchoolSubjectsPanel from "../components/SchoolSubjectsPanel";
 import SchoolTimetablePanel from "../components/SchoolTimetablePanel";
-import { ArrowRightLeft, BookOpen, Pencil, RefreshCw, Search, Trash2, Users } from "lucide-react";
+import { ArrowRightLeft, BookOpen, GraduationCap, Pencil, RefreshCw, Search, Trash2, Users } from "lucide-react";
 
 const OrganizationClasses = () => {
   const [page, setPage] = useState(1);
@@ -19,6 +20,7 @@ const OrganizationClasses = () => {
   // A class whose students are being moved; `thenDelete` when the admin came
   // from Delete, so the emptied class's delete dialog opens again afterwards.
   const [moving, setMoving] = useState(null);
+  const [promoting, setPromoting] = useState(false);
 
   const rows = useMemo(() => classesApi.classes.map((item) => ({
     ...item,
@@ -64,6 +66,9 @@ const OrganizationClasses = () => {
         </div>
         <div className="flex gap-2">
           <button onClick={() => setShowModal(true)} className="min-h-[44px] rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">Add classes</button>
+          <button type="button" onClick={() => setPromoting(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-indigo-600 px-4 py-2 text-indigo-700 hover:bg-indigo-50">
+            <GraduationCap className="h-4 w-4" aria-hidden="true" /> Promote students
+          </button>
           <button onClick={() => classesApi.refreshData(true)} aria-label="Refresh classes" className="min-h-[44px] rounded-lg border px-3 text-gray-700 hover:bg-gray-50"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </div>
@@ -182,6 +187,7 @@ const OrganizationClasses = () => {
       {moving && (
         <ClassMoveStudentsDialog schoolClass={moving.schoolClass} onMove={moveStudents} onClose={() => setMoving(null)} />
       )}
+      {promoting && <PromotionWizard onClose={() => setPromoting(false)} onDone={() => classesApi.refreshData(true)} />}
       {showModal && <ClassFormModal saving={classesApi.mutating} onSave={saveClasses} onClose={() => setShowModal(false)} />}
     </div>
   );

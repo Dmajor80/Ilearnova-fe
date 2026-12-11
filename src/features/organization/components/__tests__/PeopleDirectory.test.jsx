@@ -81,6 +81,32 @@ describe("PeopleDirectory", () => {
     expect(lastParams().status).toBe("suspended");
   });
 
+  it("has a Graduated pill for students only, and graduates can be edited back into a class", async () => {
+    const OBI = { id: "u-obi", full_name: "Obi Graduate", email: "obi@x.ng", class_name: null, status: "graduated", membership_id: "m-obi" };
+    http.get.mockImplementation((path, { params }) =>
+      params.status === "graduated"
+        ? Promise.resolve({ success: true, data: { students: [OBI], pagination: { page: 1, pages: 1 }, counts: { ...COUNTS, graduated: 1 } } })
+        : respond(path, { params })
+    );
+    show("/organization-dashboard/students?status=graduated");
+    expect(await screen.findByText("Obi Graduate")).toBeTruthy();
+    const pill = screen.getByRole("button", { name: /Graduated/ });
+    expect(pill.getAttribute("aria-pressed")).toBe("true");
+    expect(pill.textContent).toContain("1");
+    expect(lastParams().status).toBe("graduated");
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Obi Graduate" }));
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeTruthy();
+    cleanup();
+
+    render(
+      <MemoryRouter>
+        <PeopleDirectory kind="teacher" />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: /Suspended/ })).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /Graduated/ })).toBeNull();
+  });
+
   it("searches after typing pauses", async () => {
     show();
     await screen.findByText("Ada Obi");
