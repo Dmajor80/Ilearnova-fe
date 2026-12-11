@@ -13,11 +13,15 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DeleteDialog from "@/components/ui/DeleteDialog";
 import { storedSchoolName } from "@/lib/schoolCode";
 
-const PILL_LABEL = { all: "All", active: "Active", pending: "Pending", suspended: "Suspended" };
+const PILL_LABEL = { all: "All", active: "Active", pending: "Pending", suspended: "Suspended", graduated: "Graduated" };
+// Students also have Graduated: pupils who finished the school's last class at promotion.
+const statusesOf = (kind) => (kind === "student" ? [...MEMBER_STATUSES, "graduated"] : MEMBER_STATUSES);
+
 const STATUS_TONE = {
   active: "bg-green-100 text-green-800",
   pending: "bg-amber-100 text-amber-800",
   suspended: "bg-red-100 text-red-800",
+  graduated: "bg-indigo-100 text-indigo-800",
 };
 
 const COPY = {
@@ -31,6 +35,7 @@ const COPY = {
       active: "No active students.",
       pending: "No students are waiting for verification.",
       suspended: "No suspended students.",
+      graduated: "No graduates yet. Pupils who finish your last class when you promote the school show here.",
     },
   },
   teacher: {
@@ -95,7 +100,8 @@ export default function PeopleDirectory({ kind, refreshToken }) {
   const copy = COPY[kind];
   const MemberForm = kind === "student" ? StudentForm : GenericModal;
   const [params, setParams] = useSearchParams();
-  const status = MEMBER_STATUSES.includes(params.get("status")) ? params.get("status") : "all";
+  const statuses = statusesOf(kind);
+  const status = statuses.includes(params.get("status")) ? params.get("status") : "all";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(() => new Set());
@@ -206,7 +212,8 @@ export default function PeopleDirectory({ kind, refreshToken }) {
     });
 
   const rowActions = (m) => [
-    { id: "edit", label: "Edit", icon: Pencil, hidden: m.status !== "active", onSelect: () => setEditing(m) },
+    // A graduate is re-admitted by putting them in a class.
+    { id: "edit", label: "Edit", icon: Pencil, hidden: !["active", "graduated"].includes(m.status), onSelect: () => setEditing(m) },
     { id: "suspend", label: "Suspend…", icon: PauseCircle, hidden: m.status !== "active", onSelect: () => askSuspend(m) },
     {
       id: "reinstate",
@@ -258,7 +265,7 @@ export default function PeopleDirectory({ kind, refreshToken }) {
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
-          {MEMBER_STATUSES.map((pill) => (
+          {statuses.map((pill) => (
             <button
               key={pill}
               type="button"

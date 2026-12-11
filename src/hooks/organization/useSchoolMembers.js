@@ -14,11 +14,11 @@ export const MEMBER_KINDS = {
 export const MEMBER_STATUSES = ["all", "active", "pending", "suspended"];
 
 const PAGE_SIZE = 20;
-const EMPTY_COUNTS = { all: 0, active: 0, pending: 0, suspended: 0 };
+const EMPTY_COUNTS = { all: 0, active: 0, pending: 0, suspended: 0, graduated: 0 };
 
 /**
  * One page of a school's students, teachers or parents for a status pill
- * ("all", "active", "pending", "suspended") and search, plus the count for
+ * ("all", "active", "pending", "suspended", and "graduated" for students) and search, plus the count for
  * every pill. Actions reload the page when done.
  *
  * Taking someone out: `suspend` blocks them for now (they stay under
